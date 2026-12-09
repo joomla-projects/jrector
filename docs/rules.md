@@ -50,7 +50,7 @@ Both mechanisms are shared with the MVC rules:
 - [PluginPropertyToGetterRector](rules/joomla5.md#pluginpropertytogetterrector) — Replaces `$this->app` / `$this->db` with `getApplication()` / `getDatabase()` in `CMSPlugin` subclasses.
 - [PluginSubscriberInterfaceRector](rules/joomla5.md#pluginsubscriberinterfacerector) — Adds `SubscriberInterface` and `getSubscribedEvents()` to `CMSPlugin` subclasses.
 - [TableGetInstanceRector](rules/joomla5.md#tablegetinstancerector) — Replaces `Table::getInstance()` with direct class instantiation.
-- [ToolbarHelperToDocumentToolbarRector](rules/joomla5.md#toolbarhelpertodocumenttoolbarrector) — Replaces `ToolbarHelper::x()` static calls with `$toolbar->x()` in classes implementing `DocumentAwareInterface`.
+- [ToolbarHelperToDocumentToolbarRector](rules/joomla5.md#toolbarhelpertodocumenttoolbarrector) — Replaces `ToolbarHelper::x()` static calls with the equivalent `$toolbar` calls in classes implementing `DocumentAwareInterface`.
 - [ViewThisTypehintRector](rules/joomla5.md#viewthistypehintrector) — Adds a `/** @var ViewClass $this */` doc comment to view template files found in `tmpl` directories.
 
 ## [Joomla 6](rules/joomla6.md)

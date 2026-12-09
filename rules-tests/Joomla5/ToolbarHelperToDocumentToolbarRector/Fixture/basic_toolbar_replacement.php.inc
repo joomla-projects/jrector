@@ -22,7 +22,7 @@ class ExampleView implements DocumentAwareInterface
     {
         $toolbar = $this->getDocument()->getToolbar();
         $toolbar->addNew('article.add');
-        $toolbar->editList('article.edit');
-        $toolbar->deleteList('', 'article.delete');
+        $toolbar->edit('article.edit')->listCheck(true);
+        $toolbar->standardButton('delete', 'JTOOLBAR_DELETE', 'article.delete')->listCheck(true);
     }
 }

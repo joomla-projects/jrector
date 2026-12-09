@@ -21,6 +21,6 @@ class ExampleView implements DocumentAwareInterface
     {
         $toolbar = $this->getDocument()->getToolbar();
         $toolbar->addNew('article.add');
-        $toolbar->editList('article.edit');
+        $toolbar->edit('article.edit')->listCheck(true);
     }
 }

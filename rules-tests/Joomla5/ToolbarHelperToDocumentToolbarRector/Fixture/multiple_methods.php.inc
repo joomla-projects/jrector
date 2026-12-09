@@ -28,7 +28,7 @@ class ExampleView implements DocumentAwareInterface
     {
         $toolbar = $this->getDocument()->getToolbar();
         $toolbar->addNew('article.add');
-        $toolbar->deleteList('', 'article.delete');
+        $toolbar->standardButton('delete', 'JTOOLBAR_DELETE', 'article.delete')->listCheck(true);
     }
 
     public function addToolbarForEdit(): void
@@ -36,6 +36,6 @@ class ExampleView implements DocumentAwareInterface
         $toolbar = $this->getDocument()->getToolbar();
         $toolbar->apply('article.apply');
         $toolbar->save('article.save');
-        $toolbar->cancel('article.cancel');
+        $toolbar->cancel('article.cancel', 'JTOOLBAR_CANCEL');
     }
 }
