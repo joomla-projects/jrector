@@ -452,11 +452,11 @@ Because `addResult()` only exists on events implementing `ResultAwareInterface`,
 
 ```php
 // Before
-public function onUserAuthenticate(AuthenticationEvent $event)
+public function onContentBeforeSave(BeforeSaveEvent $event)
 {
-    $credentials = $event->getCredentials();
+    $item = $event->getItem();
 
-    if (!$this->check($credentials)) {
+    if (!$this->check($item)) {
         return false;
     }
 
@@ -466,11 +466,11 @@ public function onUserAuthenticate(AuthenticationEvent $event)
 
 ```php
 // After
-public function onUserAuthenticate(AuthenticationEvent $event): void
+public function onContentBeforeSave(BeforeSaveEvent $event): void
 {
-    $credentials = $event->getCredentials();
+    $item = $event->getItem();
 
-    if (!$this->check($credentials)) {
+    if (!$this->check($item)) {
         $event->addResult(false);
         return;
     }
@@ -481,6 +481,23 @@ public function onUserAuthenticate(AuthenticationEvent $event): void
 
 A trailing `return <expr>;` becomes a bare `addResult()` call, because the method ends there anyway.
 
+`null` results are handled like the legacy listener in `CMSPlugin`, which ignored them — `addResult(null)` would throw on most events, whose result type is not nullable:
+
+- `return null;` becomes a plain `return;` (a trailing one is removed).
+- A value whose type may include `null` (untyped or nullable helpers, for example) is only added when it is not null:
+
+```php
+// Before
+return $this->validate($item);
+
+// After
+$eventResult = $this->validate($item);
+if ($eventResult !== null) {
+    $event->addResult($eventResult);
+}
+return;
+```
+
 ### What is NOT changed
 
 - `return` without a value.
@@ -488,6 +505,7 @@ A trailing `return <expr>;` becomes a bare `addResult()` call, because the metho
 - Classes that do not extend `CMSPlugin`.
 - Methods that are not event handlers, i.e. no `on` prefix and no entry in `getSubscribedEvents()` — ordinary helper methods are never touched.
 - Handlers that already call `addResult()` or `updateEventResult()` on the event parameter.
+- Handlers that write to the event variable anywhere in the body (assignment, `foreach`, `unset()`, …), because `$event` then no longer holds the event object at the `return`.
 - `return` inside closures or anonymous functions in the method body.
 
 ### Manual follow-up
