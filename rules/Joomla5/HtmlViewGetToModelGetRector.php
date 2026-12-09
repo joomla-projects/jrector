@@ -15,14 +15,24 @@ namespace Joomla\Rector\Joomla5;
 use PhpParser\Comment\Doc;
 use PhpParser\Node;
 use PhpParser\Node\Arg;
+use PhpParser\Node\ClosureUse;
 use PhpParser\Node\Expr\Assign;
+use PhpParser\Node\Expr\AssignOp;
+use PhpParser\Node\Expr\AssignRef;
 use PhpParser\Node\Expr\MethodCall;
 use PhpParser\Node\Expr\Variable;
 use PhpParser\Node\Identifier;
+use PhpParser\Node\Param;
 use PhpParser\Node\Scalar\String_;
+use PhpParser\Node\StaticVar;
+use PhpParser\Node\Stmt\Catch_;
 use PhpParser\Node\Stmt\Class_;
 use PhpParser\Node\Stmt\ClassMethod;
 use PhpParser\Node\Stmt\Expression;
+use PhpParser\Node\Stmt\Foreach_;
+use PhpParser\Node\Stmt\Global_;
+use PhpParser\Node\Stmt\Static_;
+use PhpParser\Node\Stmt\Unset_;
 use PHPStan\Reflection\ClassReflection;
 use PHPStan\Reflection\ReflectionProvider;
 use Rector\Rector\AbstractRector;
@@ -150,19 +160,23 @@ CODE_SAMPLE
             return false;
         }
 
+        // Reuse $model only when every assignment to it yields the default model;
+        // otherwise (parameter, named model, foreach, ...) use a fresh variable name.
+        $varName = $this->isModelVariableReusable($classMethod) ? 'model' : $this->findFreeVariableName($classMethod);
+
         // Second pass: replace $this->get('Foo') with $model->getFoo()
-        $this->traverseNodesWithCallable($classMethod->stmts, function (Node $subNode) use ($modelReflection): ?Node {
+        $this->traverseNodesWithCallable($classMethod->stmts, function (Node $subNode) use ($modelReflection, $varName): ?Node {
             $newMethodName = $this->getModelGetterName($subNode, $modelReflection);
 
             if ($newMethodName === null) {
                 return null;
             }
 
-            return new MethodCall(new Variable('model'), $newMethodName);
+            return new MethodCall(new Variable($varName), $newMethodName);
         });
 
-        // Locate existing $model = $this->getModel() statement
-        $getModelResult = $this->findGetModelStatementWithIndex($classMethod);
+        // Locate existing top-level $model = $this->getModel() statement
+        $getModelResult = $varName === 'model' ? $this->findGetModelStatementWithIndex($classMethod) : null;
 
         if ($getModelResult !== null) {
             [$getModelStmt, $getModelIdx] = $getModelResult;
@@ -180,16 +194,16 @@ CODE_SAMPLE
             if ($getModelStmt->getDocComment() === null) {
                 $getModelStmt->setDocComment(new Doc('/** @var \\' . $modelFqn . ' $model */'));
             }
-        } elseif (!$this->isModelVariableDefined($classMethod)) {
-            // No $model variable at all — prepend assignment with optional comment
+        } else {
+            // No unconditional $model assignment — prepend one with the typehint comment
             $newStmt = new Expression(
                 new Assign(
-                    new Variable('model'),
+                    new Variable($varName),
                     new MethodCall(new Variable('this'), 'getModel')
                 )
             );
 
-            $newStmt->setDocComment(new Doc('/** @var \\' . $modelFqn . ' $model */'));
+            $newStmt->setDocComment(new Doc('/** @var \\' . $modelFqn . ' $' . $varName . ' */'));
 
             array_unshift($classMethod->stmts, $newStmt);
         }
@@ -241,31 +255,111 @@ CODE_SAMPLE
 
         $arg = $node->args[0];
 
-        return $arg instanceof Arg && $arg->value instanceof String_;
+        // AbstractView::get() only calls the model getter when 'get' . ucfirst($key) is an
+        // existing method; keys such as 'list.limit' can never match one, so leave them alone.
+        return $arg instanceof Arg
+            && $arg->value instanceof String_
+            && preg_match('/^[a-zA-Z_\x80-\xff][a-zA-Z0-9_\x80-\xff]*$/', $arg->value->value) === 1;
     }
 
     /**
-     * Check whether $model is already assigned somewhere in the method body.
+     * Check whether $model can hold the default model: it is not a parameter, and every
+     * write to it is $model = $this->getModel() without arguments.
      */
-    private function isModelVariableDefined(ClassMethod $classMethod): bool
+    private function isModelVariableReusable(ClassMethod $classMethod): bool
     {
-        if ($classMethod->stmts === null) {
-            return false;
+        foreach ($classMethod->params as $param) {
+            if ($param->var instanceof Variable && $this->isName($param->var, 'model')) {
+                return false;
+            }
         }
 
-        $isDefined = false;
+        $isReusable = true;
 
-        $this->traverseNodesWithCallable($classMethod->stmts, function (Node $node) use (&$isDefined): ?Node {
-            if ($node instanceof Assign
-                && $node->var instanceof Variable
-                && $this->isName($node->var, 'model')) {
-                $isDefined = true;
+        $this->traverseNodesWithCallable((array) $classMethod->stmts, function (Node $node) use (&$isReusable): ?Node {
+            if ($node instanceof Assign && $node->var instanceof Variable && $this->isName($node->var, 'model')) {
+                if (!$this->isDefaultGetModelCall($node->expr)) {
+                    $isReusable = false;
+                }
+
+                return null;
+            }
+
+            $writeTargets = match (true) {
+                $node instanceof Assign, $node instanceof AssignOp => [$node->var],
+                $node instanceof AssignRef                         => [$node->var, $node->expr],
+                $node instanceof Foreach_                          => [$node->keyVar, $node->valueVar],
+                $node instanceof Catch_                            => [$node->var],
+                $node instanceof Global_, $node instanceof Unset_  => $node->vars,
+                $node instanceof Static_                           => array_map(static fn (StaticVar $staticVar): Variable => $staticVar->var, $node->vars),
+                $node instanceof ClosureUse                        => $node->byRef ? [$node->var] : [],
+                $node instanceof Param                             => [$node->var],
+                default                                            => [],
+            };
+
+            foreach ($writeTargets as $writeTarget) {
+                if ($writeTarget instanceof Node && $this->containsVariable($writeTarget, 'model')) {
+                    $isReusable = false;
+                }
             }
 
             return null;
         });
 
-        return $isDefined;
+        return $isReusable;
+    }
+
+    /**
+     * Detect $this->getModel() without arguments (the view's default model).
+     */
+    private function isDefaultGetModelCall(Node $node): bool
+    {
+        return $node instanceof MethodCall
+            && $node->var instanceof Variable
+            && $this->isName($node->var, 'this')
+            && $node->name instanceof Identifier
+            && $node->name->name === 'getModel'
+            && $node->args === [];
+    }
+
+    private function containsVariable(Node $node, string $name): bool
+    {
+        $found = false;
+
+        $this->traverseNodesWithCallable($node, function (Node $subNode) use (&$found, $name): ?Node {
+            if ($subNode instanceof Variable && $this->isName($subNode, $name)) {
+                $found = true;
+            }
+
+            return null;
+        });
+
+        return $found;
+    }
+
+    /**
+     * Find a variable name for the default model that is not used anywhere in the method.
+     */
+    private function findFreeVariableName(ClassMethod $classMethod): string
+    {
+        $usedNames = [];
+
+        $this->traverseNodesWithCallable($classMethod, function (Node $node) use (&$usedNames): ?Node {
+            if ($node instanceof Variable && \is_string($node->name)) {
+                $usedNames[$node->name] = true;
+            }
+
+            return null;
+        });
+
+        $candidate = 'defaultModel';
+        $suffix    = 1;
+
+        while (isset($usedNames[$candidate])) {
+            $candidate = 'defaultModel' . $suffix++;
+        }
+
+        return $candidate;
     }
 
     /**
@@ -287,17 +381,7 @@ CODE_SAMPLE
                 continue;
             }
 
-            if (!$assign->expr instanceof MethodCall) {
-                continue;
-            }
-
-            $call = $assign->expr;
-
-            if (!$call->var instanceof Variable || !$this->isName($call->var, 'this')) {
-                continue;
-            }
-
-            if ($call->name instanceof Identifier && $call->name->name === 'getModel') {
+            if ($this->isDefaultGetModelCall($assign->expr)) {
                 return [$stmt, $idx];
             }
         }
