@@ -13,12 +13,17 @@ declare(strict_types=1);
 namespace Joomla\Rector\Joomla5;
 
 use PhpParser\Node;
+use PhpParser\Node\Expr\ArrowFunction;
+use PhpParser\Node\Expr\Closure;
 use PhpParser\Node\Expr\MethodCall;
 use PhpParser\Node\Expr\StaticCall;
 use PhpParser\Node\Expr\Variable;
 use PhpParser\Node\Identifier;
 use PhpParser\Node\Name;
 use PhpParser\Node\Stmt\Class_;
+use PhpParser\Node\Stmt\ClassLike;
+use PhpParser\Node\Stmt\Function_;
+use PhpParser\NodeVisitor;
 use PHPStan\Reflection\ReflectionProvider;
 use Rector\Rector\AbstractRector;
 use Symplify\RuleDocGenerator\ValueObject\CodeSample\CodeSample;
@@ -35,6 +40,11 @@ use Symplify\RuleDocGenerator\ValueObject\RuleDefinition;
  * The class must implement \Joomla\CMS\User\CurrentUserInterface, either directly
  * in its implements list or through a parent class. Indirect detection requires
  * the Joomla 4 class hierarchy to be available to PHPStan (e.g. via autoloading).
+ *
+ * Only the argument-less form is converted: Factory::getUser($id) loads another user.
+ * Calls are left untouched where $this->getCurrentUser() would be invalid or wrong:
+ * static methods, static closures / arrow functions, nested functions,
+ * anonymous classes, and constructors (the current user is injected after construction).
  *
  * @since  1.0.0
  * @see    \Rector\Tests\Naming\Rector\ClassMethod\JoomlaCurrentUserInterfaceGetUserRector\CurrentUserInterfaceGetUserRectorTest
@@ -95,15 +105,31 @@ CODE_SAMPLE
 
         $hasChanged = false;
 
-        $this->traverseNodesWithCallable($node->stmts, function (Node $subNode) use (&$hasChanged): ?Node {
-            if (!$this->isGetUserStaticCall($subNode)) {
-                return null;
+        foreach ($node->getMethods() as $classMethod) {
+            // No $this in static methods; in constructors the current user is not injected yet
+            if ($classMethod->isStatic() || $this->isName($classMethod, '__construct') || $classMethod->stmts === null) {
+                continue;
             }
 
-            $hasChanged = true;
+            $this->traverseNodesWithCallable($classMethod->stmts, function (Node $subNode) use (&$hasChanged): int|Node|null {
+                // Contexts where $this is unavailable or refers to another object
+                if (
+                    $subNode instanceof ClassLike
+                    || $subNode instanceof Function_
+                    || (($subNode instanceof Closure || $subNode instanceof ArrowFunction) && $subNode->static)
+                ) {
+                    return NodeVisitor::DONT_TRAVERSE_CHILDREN;
+                }
 
-            return new MethodCall(new Variable('this'), 'getCurrentUser');
-        });
+                if (!$this->isGetUserStaticCall($subNode)) {
+                    return null;
+                }
+
+                $hasChanged = true;
+
+                return new MethodCall(new Variable('this'), 'getCurrentUser');
+            });
+        }
 
         return $hasChanged ? $node : null;
     }
