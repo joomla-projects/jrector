@@ -16,7 +16,7 @@ class ExampleModel
 class ExampleModel
 {
     /**
-     * @return stdClass
+     * @return \stdClass
      */
     public function getItem()
     {

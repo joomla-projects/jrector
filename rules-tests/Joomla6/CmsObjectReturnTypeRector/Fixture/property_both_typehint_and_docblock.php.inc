@@ -17,7 +17,7 @@ class ExampleModel
     /**
      * The current item.
      *
-     * @var stdClass
+     * @var \stdClass
      */
-    public stdClass $item;
+    public \stdClass $item;
 }

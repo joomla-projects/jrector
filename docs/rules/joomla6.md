@@ -30,7 +30,7 @@ Back to the [rule index](../rules.md).
 
 Replaces `CMSObject` with `stdClass` in return type declarations, `@return` PHPDoc tags, property type declarations, and `@var` PHPDoc tags. The `Joomla\CMS\Object\CMSObject` class was removed in Joomla 6; all occurrences in type positions must be updated to the plain `stdClass` equivalent.
 
-Both the short name (`CMSObject`) and the fully-qualified name (`\Joomla\CMS\Object\CMSObject` / `Joomla\CMS\Object\CMSObject`) are recognised. All native type forms are handled: simple, nullable (`?CMSObject`), union (`CMSObject|false`), and intersection types.
+Names are matched by what they resolve to in the file (namespace and `use` imports are honoured, also inside PHPDoc tags): the fully-qualified name `\Joomla\CMS\Object\CMSObject`, any name imported from it (e.g. `use Joomla\CMS\Object\CMSObject as JObject;`), and an unimported `CMSObject` in the global namespace. The replacement is always written as `\stdClass` so it stays valid in namespaced files. All native type forms are handled: simple, nullable (`?CMSObject`), union (`CMSObject|false`), and intersection types.
 
 ### Before / After
 
@@ -55,9 +55,9 @@ class ExampleModel
 class ExampleModel
 {
     /**
-     * @return stdClass
+     * @return \stdClass
      */
-    public function getItem(): stdClass
+    public function getItem(): \stdClass
     {
         return new CMSObject();
     }
@@ -74,8 +74,8 @@ public function getResult(): CMSObject|false { ... }
 
 ```php
 // After
-public function findItem(): ?stdClass { ... }
-public function getResult(): stdClass|false { ... }
+public function findItem(): ?\stdClass { ... }
+public function getResult(): \stdClass|false { ... }
 ```
 
 Fully-qualified names in both typehints and PHPDoc:
@@ -91,9 +91,9 @@ public function getItem(): \Joomla\CMS\Object\CMSObject { ... }
 ```php
 // After
 /**
- * @return stdClass
+ * @return \stdClass
  */
-public function getItem(): stdClass { ... }
+public function getItem(): \stdClass { ... }
 ```
 
 Property type hints and `@var` tags:
@@ -116,11 +116,11 @@ class ExampleModel
 class ExampleModel
 {
     /**
-     * @var stdClass
+     * @var \stdClass
      */
-    public stdClass $item;
+    public \stdClass $item;
 
-    public ?stdClass $related = null;
+    public ?\stdClass $related = null;
 }
 ```
 
@@ -134,15 +134,16 @@ function getGlobalItem(): CMSObject { ... }
 
 ```php
 // After
-/** @return stdClass */
-function getGlobalItem(): stdClass { ... }
+/** @return \stdClass */
+function getGlobalItem(): \stdClass { ... }
 ```
 
 ### What is NOT changed
 
 - `@param` PHPDoc tags — only `@return` and `@var` lines are touched.
 - Parameter type hints — only return types and property types are replaced.
-- `new CMSObject()` instantiation expressions — those are out of scope for this rule.
+- `new CMSObject()` instantiation expressions — those are out of scope for this rule. A method typed `\stdClass` that still returns a `CMSObject` keeps working, because `CMSObject` extends `\stdClass` since Joomla 5.
+- A `CMSObject` class from another namespace (e.g. `use Acme\Foo\CMSObject;`, or an unimported `CMSObject` inside a namespaced file) and names that merely end in `CMSObject` (e.g. `MyCMSObject`).
 - Classes that extend or implement `CMSObject` — inheritance hierarchy changes are a separate concern.
 
 ### Configuration

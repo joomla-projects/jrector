@@ -11,9 +11,9 @@ function getGlobalItem(): CMSObject
 <?php
 
 /**
- * @return stdClass
+ * @return \stdClass
  */
-function getGlobalItem(): stdClass
+function getGlobalItem(): \stdClass
 {
     return new CMSObject();
 }

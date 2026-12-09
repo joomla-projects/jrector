@@ -12,7 +12,7 @@ class ExampleModel
 
 class ExampleModel
 {
-    public function loadItem(): stdClass|false
+    public function loadItem(): \stdClass|false
     {
         return false;
     }

@@ -9,5 +9,5 @@ class ExampleModel
 
 class ExampleModel
 {
-    public ?stdClass $item = null;
+    public ?\stdClass $item = null;
 }

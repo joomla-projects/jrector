@@ -12,7 +12,7 @@ class ExampleModel
 
 class ExampleModel
 {
-    public function findItem(int $id): ?stdClass
+    public function findItem(int $id): ?\stdClass
     {
         return null;
     }

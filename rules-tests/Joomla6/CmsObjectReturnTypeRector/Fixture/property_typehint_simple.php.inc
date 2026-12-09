@@ -11,7 +11,7 @@ class ExampleModel
 
 class ExampleModel
 {
-    public stdClass $item;
+    public \stdClass $item;
 
-    protected stdClass $related;
+    protected \stdClass $related;
 }
