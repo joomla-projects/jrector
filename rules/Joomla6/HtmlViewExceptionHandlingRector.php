@@ -346,7 +346,8 @@ CODE_SAMPLE
      */
     private function extractGetErrorsIfBlockVarName(Node $stmt): ?string
     {
-        if (!$stmt instanceof If_) {
+        // Blocks with else/elseif branches are kept: removing them would drop those branches.
+        if (!$stmt instanceof If_ || $stmt->elseifs !== [] || $stmt->else !== null) {
             return null;
         }
 

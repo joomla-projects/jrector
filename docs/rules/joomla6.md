@@ -1197,7 +1197,7 @@ Modernises error handling in Joomla `HtmlView` classes for Joomla 6, which intro
 1. **Adds `$model->setUseExceptions(true)`** immediately after every `$model = $this->getModel()` assignment that is not already followed by that call.
 2. **Removes legacy `if (count($errors = $model->getErrors())) { ... }` blocks** — including any leading comments — since exceptions now propagate automatically when `setUseExceptions(true)` is active.
 
-A `getErrors()` block is only removed when the model variable it checks has exceptions enabled: the variable was assigned from `$this->getModel()` (and the call is inserted), or it was assigned otherwise (e.g. via `createModel()`) and immediately followed by `$var->setUseExceptions(true)` before any other use. All other checks — e.g. `count($errors = $this->get('Errors'))` for the default model, `$this->getErrors()`, or models whose exceptions are never enabled — are left untouched, so no errors are silently swallowed.
+A `getErrors()` block is only removed when the model variable it checks has exceptions enabled: the variable was assigned from `$this->getModel()` (and the call is inserted), or it was assigned otherwise (e.g. via `createModel()`) and immediately followed by `$var->setUseExceptions(true)` before any other use. All other checks — e.g. `count($errors = $this->get('Errors'))` for the default model, `$this->getErrors()`, models whose exceptions are never enabled, or `getErrors()` blocks with `else`/`elseif` branches — are left untouched, so no errors are silently swallowed.
 
 A class qualifies as an `HtmlView` if it extends `\Joomla\CMS\MVC\View\AbstractView` directly or via any parent class. Detection uses PHPStan's `ReflectionProvider` and therefore requires `autoloadPaths()`.
 
