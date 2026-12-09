@@ -15,8 +15,10 @@ namespace Joomla\Rector\Joomla5;
 use PhpParser\Node;
 use PhpParser\Node\Arg;
 use PhpParser\Node\Expr;
+use PhpParser\Node\Expr\ArrowFunction;
 use PhpParser\Node\Expr\Assign;
 use PhpParser\Node\Expr\BinaryOp\Coalesce;
+use PhpParser\Node\Expr\Closure;
 use PhpParser\Node\Expr\ConstFetch;
 use PhpParser\Node\Expr\MethodCall;
 use PhpParser\Node\Expr\PropertyFetch;
@@ -26,6 +28,7 @@ use PhpParser\Node\Name;
 use PhpParser\Node\Scalar\String_;
 use PhpParser\Node\Stmt\Class_;
 use PhpParser\Node\Stmt\Expression;
+use PhpParser\NodeVisitor;
 use PHPStan\Reflection\ReflectionProvider;
 use Rector\Rector\AbstractRector;
 use Symplify\RuleDocGenerator\ValueObject\CodeSample\CodeSample;
@@ -118,7 +121,14 @@ CODE_SAMPLE
 
         $hasChanged = false;
 
-        $this->traverseNodesWithCallable($node->stmts, function (Node $subNode) use (&$hasChanged, $convertGet, $convertSet): ?Node {
+        $this->traverseNodesWithCallable($node->stmts, function (Node $subNode) use (&$hasChanged, $convertGet, $convertSet): int|Node|null {
+            // $this is a different object (or unbound) inside these scopes
+            if ($subNode instanceof Class_
+                || (($subNode instanceof Closure || $subNode instanceof ArrowFunction) && $subNode->static)
+            ) {
+                return NodeVisitor::DONT_TRAVERSE_CHILDREN;
+            }
+
             if ($convertGet && $this->isThisGetCall($subNode)) {
                 $replacement = $this->buildGetReplacement($subNode);
 

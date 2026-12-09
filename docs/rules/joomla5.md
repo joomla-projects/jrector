@@ -438,6 +438,7 @@ The default value for `->get()` is passed through unchanged — variables, metho
 - Classes that do not use `LegacyPropertyManagementTrait` (directly or via inheritance) are skipped entirely.
 - `get()` / `set()` calls when the class or a parent overrides that method instead of using the trait's implementation. In particular `AbstractView` overrides `get()` to proxy to the model, so `$this->get('Items')` in views is left alone (see `HtmlViewGetToModelGetRector`); `set()` in views is still converted.
 - `$this->set()` calls whose return value is used (e.g. `$old = $this->set('foo', 1)`): the trait's `set()` returns the previous value, which an assignment would not.
+- Calls inside nested anonymous classes and `static` closures / arrow functions, where `$this` is not the trait-using object.
 - Only `$this->get()` / `$this->set()` are handled. Calls on other objects (`$model->get(...)`) require type inference and are out of scope.
 
 ### Configuration
