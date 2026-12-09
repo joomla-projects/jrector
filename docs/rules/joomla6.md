@@ -445,7 +445,7 @@ Writes a plugin handler's return value into the event result instead of returnin
 
 The canonical method is `addResult()`, verified against Joomla 6.1.1: it is declared in `libraries/src/Event/Result/ResultAwareInterface.php` and implemented by the `ResultAware` trait in the same folder. `updateEventResult()` exists on exactly one event (`Plugin\AjaxEvent`) and is therefore not the generic form.
 
-Because `addResult()` only exists on events implementing `ResultAwareInterface`, the rule only converts handlers whose event class is marked result aware in the generated event map (22 of the 127 core events). Rewriting any other handler would produce a call to a method that does not exist.
+Because `addResult()` only exists on events implementing `ResultAwareInterface`, the rule only converts handlers whose event class is marked result aware in the generated event map (41 of the 200 core event classes in the map, generated from Joomla 6.1.1). Rewriting any other handler would produce a call to a method that does not exist.
 
 ### Before / After
 
@@ -517,7 +517,7 @@ Converts a legacy plugin handler with individual parameters to the event object 
 
 The method body is left untouched. The original parameter names are restored as local variables at the top of the method, so the diff stays reviewable and the rule stays small.
 
-The event class is resolved from the method name — or from `getSubscribedEvents()` when the method name differs — through the generated event name map, which is `CoreEventAware::$eventNameToConcreteClass` from the Joomla core.
+The event class is resolved from the method name — or from `getSubscribedEvents()` when the method name differs — through the generated event name map, which is `CoreEventAware::$eventNameToConcreteClass` from the Joomla core (all 153 event names of Joomla 6.1.1).
 
 ### Before / After
 
