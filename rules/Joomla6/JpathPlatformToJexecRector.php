@@ -14,12 +14,20 @@ namespace Joomla\Rector\Joomla6;
 
 use PhpParser\Comment;
 use PhpParser\Node;
+use PhpParser\Node\Expr;
+use PhpParser\Node\Expr\BinaryOp\BooleanAnd;
+use PhpParser\Node\Expr\BinaryOp\BooleanOr;
+use PhpParser\Node\Expr\BinaryOp\LogicalAnd;
+use PhpParser\Node\Expr\BinaryOp\LogicalOr;
+use PhpParser\Node\Expr\BooleanNot;
 use PhpParser\Node\Expr\ConstFetch;
+use PhpParser\Node\Expr\Exit_;
 use PhpParser\Node\Expr\FuncCall;
 use PhpParser\Node\Scalar\String_;
 use PhpParser\Node\Stmt;
 use PhpParser\Node\Stmt\Expression;
 use PhpParser\Node\Stmt\If_;
+use PhpParser\Node\Stmt\Return_;
 use Rector\Contract\Rector\ConfigurableRectorInterface;
 use Rector\NodeTypeResolver\Node\AttributeKey;
 use Rector\Rector\AbstractRector;
@@ -36,6 +44,11 @@ use Symplify\RuleDocGenerator\ValueObject\RuleDefinition;
  *
  * Only the string argument is touched. A leading backslash, the `or` / `||` form and the shape of
  * `die` are all preserved.
+ *
+ * Only direct access guards are rewritten: `defined('JPATH_PLATFORM') or die|exit` and
+ * `if (!defined('JPATH_PLATFORM')) { die|exit|return; }`. Any other `defined('JPATH_PLATFORM')`
+ * check is left alone: turning it into an always-true `_JEXEC` check would run code meant for the
+ * old platform, which usually reads the then undefined constant.
  *
  * @since  1.0.0
  * @see    \Joomla\Rector\Tests\Joomla6\JpathPlatformToJexecRector\JpathPlatformToJexecRectorTest
@@ -94,7 +107,8 @@ CODE_SAMPLE,
      */
     public function refactor(Node $node): ?Node
     {
-        $definedCalls = $this->collectDefinedCalls($node);
+        $ownExpr      = $node instanceof If_ ? $node->cond : $node->expr;
+        $definedCalls = $this->collectDefinedCalls($ownExpr);
 
         // A statement checking both constants cannot be rewritten mechanically — the author
         // meant something specific by it. Leave it and point at it instead.
@@ -104,7 +118,7 @@ CODE_SAMPLE,
 
         $hasChanged = false;
 
-        foreach ($definedCalls as $string) {
+        foreach ($this->collectGuardDefinedCalls($node) as $string) {
             if ($string->value !== self::OLD_CONSTANT) {
                 continue;
             }
@@ -118,7 +132,7 @@ CODE_SAMPLE,
         }
 
         // Any remaining JPATH_PLATFORM in this statement is a value usage, e.g. a path.
-        if ($this->markOtherUsages && $this->usesConstantAsValue($node)) {
+        if ($this->markOtherUsages && $this->usesConstantAsValue($ownExpr)) {
             return $this->markStatement($node);
         }
 
@@ -128,15 +142,18 @@ CODE_SAMPLE,
     // -------------------------------------------------------------------------
 
     /**
-     * Collects the string literals of every `defined('...')` call in the statement.
+     * Collects the string literals of every `defined('...')` call in the expression.
+     *
+     * Only a statement's own expression (an If_'s condition, not its body) is passed in, so nested
+     * statements are judged on their own.
      *
      * @return String_[]
      */
-    private function collectDefinedCalls(Stmt $stmt): array
+    private function collectDefinedCalls(Expr $expr): array
     {
         $strings = [];
 
-        $this->traverseNodesWithCallable($stmt, function (Node $node) use (&$strings): ?Node {
+        $this->traverseNodesWithCallable($expr, function (Node $node) use (&$strings): ?Node {
             if (!$node instanceof FuncCall || !$this->isName($node, 'defined')) {
                 return null;
             }
@@ -154,6 +171,78 @@ CODE_SAMPLE,
     }
 
     /**
+     * Returns the `defined('...')` string literals of a direct access guard, or none when the
+     * statement is not a guard.
+     *
+     * Guards are `defined('X') or die|exit` (also `||`, or several `defined()` calls chained with
+     * `or`) and `if (!defined('X')) { die|exit|return; }` (also several negated calls chained with
+     * `&&` / `and`) without elseif / else branches.
+     *
+     * @return String_[]
+     */
+    private function collectGuardDefinedCalls(Expression|If_ $stmt): array
+    {
+        if ($stmt instanceof Expression) {
+            $expr = $stmt->expr;
+
+            if (!($expr instanceof BooleanOr || $expr instanceof LogicalOr) || !$expr->right instanceof Exit_) {
+                return [];
+            }
+
+            return $this->collectChainedDefinedCalls($expr->left, false) ?? [];
+        }
+
+        if ($stmt->elseifs !== [] || $stmt->else !== null || \count($stmt->stmts) !== 1) {
+            return [];
+        }
+
+        $body = $stmt->stmts[0];
+
+        if (!$body instanceof Return_ && !($body instanceof Expression && $body->expr instanceof Exit_)) {
+            return [];
+        }
+
+        return $this->collectChainedDefinedCalls($stmt->cond, true) ?? [];
+    }
+
+    /**
+     * Flattens `defined('A') or defined('B')` (or `!defined('A') && !defined('B')` when negated)
+     * into its string literals. Returns null when the expression contains anything else.
+     *
+     * @return String_[]|null
+     */
+    private function collectChainedDefinedCalls(Expr $expr, bool $negated): ?array
+    {
+        $isChain = $negated
+            ? $expr instanceof BooleanAnd || $expr instanceof LogicalAnd
+            : $expr instanceof BooleanOr || $expr instanceof LogicalOr;
+
+        if ($isChain) {
+            /** @var BooleanAnd|BooleanOr|LogicalAnd|LogicalOr $expr */
+            $left  = $this->collectChainedDefinedCalls($expr->left, $negated);
+            $right = $this->collectChainedDefinedCalls($expr->right, $negated);
+
+            return $left === null || $right === null ? null : [...$left, ...$right];
+        }
+
+        if ($negated) {
+            if (!$expr instanceof BooleanNot) {
+                return null;
+            }
+
+            $expr = $expr->expr;
+        }
+
+        if (!$expr instanceof FuncCall || !$this->isName($expr, 'defined')) {
+            return null;
+        }
+
+        $firstArg = $expr->args[0] ?? null;
+
+        return $firstArg instanceof Node\Arg && $firstArg->value instanceof String_ ? [$firstArg->value] : null;
+    }
+
+    /**
      * @param String_[] $definedCalls
      */
     private function checksBothConstants(array $definedCalls): bool
@@ -164,13 +253,13 @@ CODE_SAMPLE,
     }
 
     /**
-     * Tells whether the statement reads JPATH_PLATFORM as a value, e.g. `JPATH_PLATFORM . '/src'`.
+     * Tells whether the expression reads JPATH_PLATFORM as a value, e.g. `JPATH_PLATFORM . '/src'`.
      */
-    private function usesConstantAsValue(Stmt $stmt): bool
+    private function usesConstantAsValue(Expr $expr): bool
     {
         $usesConstant = false;
 
-        $this->traverseNodesWithCallable($stmt, function (Node $node) use (&$usesConstant): ?Node {
+        $this->traverseNodesWithCallable($expr, function (Node $node) use (&$usesConstant): ?Node {
             if ($node instanceof ConstFetch && $this->isName($node, self::OLD_CONSTANT)) {
                 $usesConstant = true;
             }
