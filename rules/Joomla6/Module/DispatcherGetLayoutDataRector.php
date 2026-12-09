@@ -16,14 +16,20 @@ use PhpParser\Comment;
 use PhpParser\Modifiers;
 use PhpParser\Node;
 use PhpParser\Node\Expr\Assign;
+use PhpParser\Node\Expr\Closure;
+use PhpParser\Node\Expr\ConstFetch;
 use PhpParser\Node\Expr\Include_;
 use PhpParser\Node\Expr\StaticCall;
 use PhpParser\Node\Expr\Variable;
 use PhpParser\Node\Identifier;
+use PhpParser\Node\Name;
 use PhpParser\Node\Stmt\Class_;
 use PhpParser\Node\Stmt\ClassMethod;
 use PhpParser\Node\Stmt\Expression;
+use PhpParser\Node\Stmt\Function_;
 use PhpParser\Node\Stmt\Return_;
+use PhpParser\Node\UnionType;
+use PhpParser\NodeVisitor;
 use PHPStan\Reflection\ReflectionProvider;
 use Rector\NodeTypeResolver\Node\AttributeKey;
 use Rector\Rector\AbstractRector;
@@ -42,6 +48,11 @@ use Symplify\RuleDocGenerator\ValueObject\RuleDefinition;
  * layout expects, so it does not rewrite them into `$data`. It marks the method with a TODO
  * instead. Silently guessing would produce modules that render blank in ways that are hard to
  * trace back.
+ *
+ * A bare `return;` in dispatch() (e.g. `if (empty($list)) { return; }`) means "render nothing".
+ * It becomes `return false;`, which `AbstractModuleDispatcher::dispatch()` treats as "stop", and
+ * the return type is widened to `array|false` (the parent method is untyped). A dispatch() that
+ * returns a value has no equivalent in getLayoutData() and is left untouched.
  *
  * @since  1.0.0
  * @see    \Joomla\Rector\Tests\Joomla6\Module\DispatcherGetLayoutDataRector\DispatcherGetLayoutDataRectorTest
@@ -128,12 +139,28 @@ CODE_SAMPLE
             return null;
         }
 
+        $returns = $this->findOwnReturns($dispatch->stmts);
+
+        // A returned value has no faithful equivalent in getLayoutData() — leave it alone.
+        foreach ($returns as $return) {
+            if ($return->expr !== null) {
+                return null;
+            }
+        }
+
+        // A bare return means "render nothing", which getLayoutData() expresses by returning false.
+        foreach ($returns as $return) {
+            $return->expr = new ConstFetch(new Name('false'));
+        }
+
         unset($dispatch->stmts[$layoutIncludeKey]);
         $dispatch->stmts = array_values($dispatch->stmts);
 
         $dispatch->name       = new Identifier('getLayoutData');
         $dispatch->flags      = ($dispatch->flags & ~Modifiers::PUBLIC & ~Modifiers::PRIVATE) | Modifiers::PROTECTED;
-        $dispatch->returnType = new Identifier('array');
+        $dispatch->returnType = $returns === []
+            ? new Identifier('array')
+            : new UnionType([new Identifier('array'), new Identifier('false')]);
 
         $parentCall = new Expression(
             new Assign(new Variable('data'), new StaticCall(new Node\Name('parent'), 'getLayoutData'))
@@ -187,6 +214,33 @@ CODE_SAMPLE
         }
 
         return null;
+    }
+
+    /**
+     * Returns the return statements that belong to the method itself, i.e. not those inside
+     * nested closures, functions or anonymous classes.
+     *
+     * @param Node\Stmt[] $stmts
+     *
+     * @return Return_[]
+     */
+    private function findOwnReturns(array $stmts): array
+    {
+        $returns = [];
+
+        $this->traverseNodesWithCallable($stmts, static function (Node $node) use (&$returns): ?int {
+            if ($node instanceof Closure || $node instanceof Function_ || $node instanceof Class_) {
+                return NodeVisitor::DONT_TRAVERSE_CHILDREN;
+            }
+
+            if ($node instanceof Return_) {
+                $returns[] = $node;
+            }
+
+            return null;
+        });
+
+        return $returns;
     }
 
     /**

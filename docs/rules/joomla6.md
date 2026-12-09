@@ -377,6 +377,8 @@ Moves the logic of a hand written module `dispatch()` method into `getLayoutData
 
 The rule renames the method, makes it `protected`, gives it an `array` return type, inserts `$data = parent::getLayoutData();`, drops the layout `require`/`include`, and appends `return $data;`.
 
+A bare `return;` in `dispatch()` (typically `if (empty($list)) { return; }`) means "render nothing". It is turned into `return false;` — `AbstractModuleDispatcher::dispatch()` stops without rendering when `getLayoutData()` returns `false` — and the return type becomes `array|false`. Returns inside nested closures, functions or anonymous classes are not touched.
+
 ### Before / After
 
 ```php
@@ -413,6 +415,7 @@ class Dispatcher extends AbstractModuleDispatcher
 
 - Classes that already have a `getLayoutData()` method.
 - `dispatch()` methods without a `ModuleHelper::getLayoutPath()` include — those modules deliberately output directly.
+- `dispatch()` methods that `return` a value — there is no faithful equivalent in `getLayoutData()`.
 - Dispatchers implementing `DispatcherInterface` directly instead of extending `AbstractModuleDispatcher`; they have no `parent::getLayoutData()`.
 - Local variables in the body. The rule cannot know which of them the layout expects, so it does not move them into `$data` and marks the method with a TODO instead. The aggressive alternative — copying every local variable into `$data` — was rejected because it invents array keys the layout may never use while still not guaranteeing the ones it does.
 - The content of the layout files under `tmpl/`.
