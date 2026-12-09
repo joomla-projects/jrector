@@ -37,11 +37,7 @@ $root = \dirname(__DIR__);
  * Keep this list short and justify every entry. It is an escape hatch, not a place to park
  * undocumented work.
  */
-const INTERNAL_RULES = [
-    // Applied by the Joomla 3 MVC pipeline through RenamedClassHandlerService, driven by the
-    // generated class map rather than configured by the user. Documented as part of docs/mvc.md.
-    'JoomlaPostRefactoringClassRenameRector',
-];
+const INTERNAL_RULES = [];
 
 $ruleFiles = [];
 

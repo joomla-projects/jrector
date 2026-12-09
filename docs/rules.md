@@ -19,6 +19,7 @@ These rules convert a Joomla 3 component to the namespaced Joomla 4 structure. T
 - [FormRulesRector](mvc.md) — Converts legacy form rule class names into Joomla 4 namespaced ones.
 - [HelpersToJ4Rector](mvc.md) — Converts legacy helper class names into Joomla 4 namespaced ones.
 - [HtmlHelpersRector](mvc.md) — Converts legacy HTML helper class names into Joomla 4 namespaced ones.
+- [JoomlaPostRefactoringClassRenameRector](mvc.md#updating-the-phpdoc-blocks) — Second run after `rename.php`: renames the legacy classes recorded in `_classmap.json` everywhere, including PHPDoc blocks.
 - [LegacyMVCToJ4Rector](mvc.md) — Converts models, views, controllers and tables into their namespaced variants and updates all references across the code base.
 - [ViewsTmplMoveRector](mvc.md) — Registers view layouts so they are moved from `views/<view>/tmpl/` to `tmpl/<view>/`.
 
