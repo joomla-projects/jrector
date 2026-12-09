@@ -19,6 +19,7 @@ use PhpParser\Node\ClosureUse;
 use PhpParser\Node\Expr\Assign;
 use PhpParser\Node\Expr\AssignOp;
 use PhpParser\Node\Expr\AssignRef;
+use PhpParser\Node\Expr\Closure;
 use PhpParser\Node\Expr\MethodCall;
 use PhpParser\Node\Expr\Variable;
 use PhpParser\Node\Identifier;
@@ -30,9 +31,11 @@ use PhpParser\Node\Stmt\Class_;
 use PhpParser\Node\Stmt\ClassMethod;
 use PhpParser\Node\Stmt\Expression;
 use PhpParser\Node\Stmt\Foreach_;
+use PhpParser\Node\Stmt\Function_;
 use PhpParser\Node\Stmt\Global_;
 use PhpParser\Node\Stmt\Static_;
 use PhpParser\Node\Stmt\Unset_;
+use PhpParser\NodeVisitor;
 use PHPStan\Reflection\ClassReflection;
 use PHPStan\Reflection\ReflectionProvider;
 use Rector\Rector\AbstractRector;
@@ -148,7 +151,11 @@ CODE_SAMPLE
         // First pass: detect whether any convertible $this->get('...') calls exist
         $hasGetCall = false;
 
-        $this->traverseNodesWithCallable($classMethod->stmts, function (Node $subNode) use (&$hasGetCall, $modelReflection): ?Node {
+        $this->traverseNodesWithCallable($classMethod->stmts, function (Node $subNode) use (&$hasGetCall, $modelReflection): int|Node|null {
+            if ($this->isOwnScope($subNode)) {
+                return NodeVisitor::DONT_TRAVERSE_CHILDREN;
+            }
+
             if ($this->getModelGetterName($subNode, $modelReflection) !== null) {
                 $hasGetCall = true;
             }
@@ -165,7 +172,11 @@ CODE_SAMPLE
         $varName = $this->isModelVariableReusable($classMethod) ? 'model' : $this->findFreeVariableName($classMethod);
 
         // Second pass: replace $this->get('Foo') with $model->getFoo()
-        $this->traverseNodesWithCallable($classMethod->stmts, function (Node $subNode) use ($modelReflection, $varName): ?Node {
+        $this->traverseNodesWithCallable($classMethod->stmts, function (Node $subNode) use ($modelReflection, $varName): int|Node|null {
+            if ($this->isOwnScope($subNode)) {
+                return NodeVisitor::DONT_TRAVERSE_CHILDREN;
+            }
+
             $newMethodName = $this->getModelGetterName($subNode, $modelReflection);
 
             if ($newMethodName === null) {
@@ -209,6 +220,16 @@ CODE_SAMPLE
         }
 
         return true;
+    }
+
+    /**
+     * Closures, nested functions and anonymous classes have their own variable scope, so the
+     * method's $model is not available there; $this->get() calls inside them are left alone.
+     * Arrow functions inherit the scope (and can't shadow the chosen variable name).
+     */
+    private function isOwnScope(Node $node): bool
+    {
+        return $node instanceof Closure || $node instanceof Function_ || $node instanceof Class_;
     }
 
     /**
