@@ -17,6 +17,7 @@ use PhpParser\Node\Identifier;
 use PhpParser\Node\Name;
 use PhpParser\Node\Stmt\Class_;
 use PhpParser\Node\Stmt\Namespace_;
+use PhpParser\NodeFinder;
 use Rector\Contract\Rector\ConfigurableRectorInterface;
 use Rector\Exception\ShouldNotHappenException;
 use Rector\PhpParser\Node\FileNode;
@@ -50,6 +51,14 @@ class LegacyMVCToJ4Rector extends AbstractRector implements ConfigurableRectorIn
      * @var   null|string
      */
     protected $newNamespace = null;
+
+    /**
+     * Files already reported as declaring more than one convertible class, keyed by path.
+     *
+     * @since 1.0.0
+     * @var   array<string, true>
+     */
+    private static array $warnedFiles = [];
 
     /**
      * Public constructor.
@@ -247,6 +256,31 @@ CODE_SAMPLE
             return null;
         }
 
+        $legacyPrefixToNamespace = $this->findLegacyPrefixToNamespace($nodeName);
+
+        if ($legacyPrefixToNamespace === null) {
+            return null;
+        }
+
+        $prefix = $legacyPrefixToNamespace->getNamespacePrefix();
+
+        if ($node instanceof Name) {
+            return $this->processName($node, $prefix, $legacyPrefixToNamespace->getNewNamespace(), $isNewFile);
+        }
+
+        return $this->processIdentifier($node, $prefix, $legacyPrefixToNamespace->getNewNamespace(), $isNewFile);
+    }
+
+    /**
+     * Find the configuration entry responsible for a legacy class name.
+     *
+     * @param   string  $className  The legacy class name, e.g. ExampleModelFoo
+     *
+     * @return  JoomlaLegacyPrefixToNamespace|null  NULL if the class is not a supported legacy MVC class, or is excluded.
+     * @since   1.0.0
+     */
+    private function findLegacyPrefixToNamespace(string $className): ?JoomlaLegacyPrefixToNamespace
+    {
         foreach ($this->legacyPrefixesToNamespaces as $legacyPrefixToNamespace) {
             $prefix    = $legacyPrefixToNamespace->getNamespacePrefix();
             $supported = [
@@ -259,7 +293,7 @@ CODE_SAMPLE
             $matchesSupported = false;
 
             foreach ($supported as $supportedPrefix) {
-                if (str_starts_with($nodeName, $supportedPrefix)) {
+                if (str_starts_with($className, $supportedPrefix)) {
                     $matchesSupported = true;
                     break;
                 }
@@ -271,18 +305,54 @@ CODE_SAMPLE
 
             $excludedClasses = $legacyPrefixToNamespace->getExcludedClasses();
 
-            if ($excludedClasses !== [] && \in_array($nodeName, $excludedClasses, true)) {
+            if ($excludedClasses !== [] && \in_array($className, $excludedClasses, true)) {
                 return null;
             }
 
-            if ($node instanceof Name) {
-                return $this->processName($node, $prefix, $legacyPrefixToNamespace->getNewNamespace(), $isNewFile);
-            }
-
-            return $this->processIdentifier($node, $prefix, $legacyPrefixToNamespace->getNewNamespace(), $isNewFile);
+            return $legacyPrefixToNamespace;
         }
 
         return null;
+    }
+
+    /**
+     * Get the names of the class declarations in the statements which this rule would convert.
+     *
+     * @param   array  $stmts      The statements to search
+     * @param   bool   $isNewFile  Is this a file without a namespace?
+     *
+     * @return  string[]
+     * @since   1.0.0
+     */
+    private function getConvertibleClassNames(array $stmts, bool $isNewFile): array
+    {
+        $classNames = [];
+
+        foreach ((new NodeFinder())->findInstanceOf($stmts, Class_::class) as $class) {
+            if (!$class->name instanceof Identifier) {
+                continue;
+            }
+
+            $className               = $class->name->toString();
+            $legacyPrefixToNamespace = $this->findLegacyPrefixToNamespace($className);
+
+            if ($legacyPrefixToNamespace === null) {
+                continue;
+            }
+
+            $fqn = $this->legacyClassNameToNamespaced(
+                $className,
+                $legacyPrefixToNamespace->getNamespacePrefix(),
+                $legacyPrefixToNamespace->getNewNamespace(),
+                $isNewFile
+            );
+
+            if ($fqn !== $className) {
+                $classNames[] = $className;
+            }
+        }
+
+        return $classNames;
     }
 
     /**
@@ -315,6 +385,18 @@ CODE_SAMPLE
      */
     protected function refactorStmts(array $stmts, bool $isNewFile = false): ?array
     {
+        /**
+         * The converted file is moved to the PSR-4 location of its class, so it can only hold one class. Leave files
+         * declaring several convertible classes alone; the user has to split them first.
+         */
+        $classNames = $this->getConvertibleClassNames($stmts, $isNewFile);
+
+        if (\count($classNames) > 1) {
+            $this->warnMultipleClasses($classNames);
+
+            return null;
+        }
+
         $hasChanged = \false;
 
         $this->traverseNodesWithCallable($stmts, function (Node $node) use (&$hasChanged, $isNewFile): ?Node {
@@ -351,5 +433,31 @@ CODE_SAMPLE
         }
 
         return null;
+    }
+
+    /**
+     * Tell the user that a file was skipped because it declares more than one convertible class.
+     *
+     * @param   string[]  $classNames  The convertible classes declared in the file
+     *
+     * @return  void
+     * @since   1.0.0
+     */
+    private function warnMultipleClasses(array $classNames): void
+    {
+        $filePath = str_replace('\\', '/', $this->getFile()->getFilePath());
+
+        // A file is seen by every rule of this family, and twice when namespaced (FileNode and Namespace_). Warn once.
+        if (isset(self::$warnedFiles[$filePath])) {
+            return;
+        }
+
+        self::$warnedFiles[$filePath] = true;
+
+        fwrite(\STDERR, \sprintf(
+            "[jrector] skipped %s: it declares more than one legacy MVC class (%s). Move each class into its own file and run again.\n",
+            $filePath,
+            implode(', ', $classNames)
+        ));
     }
 }
