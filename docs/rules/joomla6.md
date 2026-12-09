@@ -1194,14 +1194,16 @@ return static function (RectorConfig $rectorConfig): void {
 
 Modernises error handling in Joomla `HtmlView` classes for Joomla 6, which introduces exception-based error propagation from models. The rule performs two transformations in every method of an `HtmlView` class:
 
-1. **Adds `$model->setUseException(true)`** immediately after every `$model = $this->getModel()` assignment that is not already followed by that call.
-2. **Removes legacy `if (count($errors = $model->getErrors())) { ... }` blocks** — including any leading comments — since exceptions now propagate automatically when `setUseException(true)` is active.
+1. **Adds `$model->setUseExceptions(true)`** immediately after every `$model = $this->getModel()` assignment that is not already followed by that call.
+2. **Removes legacy `if (count($errors = $model->getErrors())) { ... }` blocks** — including any leading comments — since exceptions now propagate automatically when `setUseExceptions(true)` is active.
+
+A `getErrors()` block is only removed when the model variable it checks has exceptions enabled: the variable was assigned from `$this->getModel()` (and the call is inserted), or it was assigned otherwise (e.g. via `createModel()`) and immediately followed by `$var->setUseExceptions(true)` before any other use. All other checks — e.g. `count($errors = $this->get('Errors'))` for the default model, `$this->getErrors()`, or models whose exceptions are never enabled — are left untouched, so no errors are silently swallowed.
 
 A class qualifies as an `HtmlView` if it extends `\Joomla\CMS\MVC\View\AbstractView` directly or via any parent class. Detection uses PHPStan's `ReflectionProvider` and therefore requires `autoloadPaths()`.
 
 ### Before / After
 
-Full transformation — `setUseException` inserted, `getErrors()` block removed:
+Full transformation — `setUseExceptions` inserted, `getErrors()` block removed:
 
 ```php
 // Before
@@ -1228,23 +1230,23 @@ class ExampleHtmlView extends \Joomla\CMS\MVC\View\HtmlView
     public function display($tpl = null)
     {
         $model = $this->getModel();
-        $model->setUseException(true);
+        $model->setUseExceptions(true);
 
         $items = $model->getItems();
     }
 }
 ```
 
-When `setUseException(true)` is already present, only the `getErrors()` block is removed:
+When `setUseExceptions(true)` is already present, only the `getErrors()` block is removed:
 
 ```php
-// Before — setUseException already present
+// Before — setUseExceptions already present
 class ExampleHtmlView extends \Joomla\CMS\MVC\View\HtmlView
 {
     public function display($tpl = null)
     {
         $model = $this->getModel();
-        $model->setUseException(true);
+        $model->setUseExceptions(true);
 
         if (count($errors = $model->getErrors())) {
             throw new \Exception(implode("\n", $errors));
@@ -1262,7 +1264,7 @@ class ExampleHtmlView extends \Joomla\CMS\MVC\View\HtmlView
     public function display($tpl = null)
     {
         $model = $this->getModel();
-        $model->setUseException(true);
+        $model->setUseExceptions(true);
 
         $items = $model->getItems();
     }

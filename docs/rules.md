@@ -63,7 +63,7 @@ Both mechanisms are shared with the MVC rules:
 - [EventArgumentsToTypedEventRector](rules/joomla6.md#eventargumentstotypedeventrector) — Replaces positional and named event argument access with the typed getters of the concrete event class.
 - [FactoryGetDocumentRector](rules/joomla6.md#factorygetdocumentrector) — Replaces `Factory::getDocument()` with the getter that fits the context.
 - [HandlerReturnToEventResultRector](rules/joomla6.md#handlerreturntoeventresultrector) — Writes a plugin handler return value into the event result instead of returning it.
-- [HtmlViewExceptionHandlingRector](rules/joomla6.md#htmlviewexceptionhandlingrector) — Adds `$model->setUseException(true)` after `$this->getModel()` and removes legacy `getErrors()` if-blocks.
+- [HtmlViewExceptionHandlingRector](rules/joomla6.md#htmlviewexceptionhandlingrector) — Adds `$model->setUseExceptions(true)` after `$this->getModel()` and removes legacy `getErrors()` if-blocks.
 - [JpathPlatformToJexecRector](rules/joomla6.md#jpathplatformtojexecrector) — Switches the direct access guard from `JPATH_PLATFORM` to `_JEXEC`.
 - [LegacyHandlerSignatureRector](rules/joomla6.md#legacyhandlersignaturerector) — Converts a legacy plugin handler signature to the typed event object signature.
 - [ModuleHelperStaticToHelperFactoryRector](rules/joomla6.md#modulehelperstatictohelperfactoryrector) — Replaces static module helper calls with the `HelperFactory` and turns helper methods into instance methods.
