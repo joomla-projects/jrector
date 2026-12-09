@@ -14,22 +14,31 @@ namespace Joomla\Rector\Joomla6;
 
 use PhpParser\Node;
 use PhpParser\Node\Arg;
+use PhpParser\Node\Expr;
+use PhpParser\Node\Expr\Assign;
+use PhpParser\Node\Expr\Cast\String_ as StringCast;
 use PhpParser\Node\Expr\ConstFetch;
+use PhpParser\Node\Expr\Instanceof_;
 use PhpParser\Node\Expr\MethodCall;
 use PhpParser\Node\Expr\New_;
+use PhpParser\Node\Expr\Ternary;
 use PhpParser\Node\Expr\Throw_;
 use PhpParser\Node\Expr\Variable;
 use PhpParser\Node\Identifier;
 use PhpParser\Node\Name;
 use PhpParser\Node\Stmt\ClassMethod;
+use PhpParser\Node\Stmt\Do_;
 use PhpParser\Node\Stmt\Else_;
 use PhpParser\Node\Stmt\Expression;
 use PhpParser\Node\Stmt\For_;
 use PhpParser\Node\Stmt\Foreach_;
 use PhpParser\Node\Stmt\If_;
 use PhpParser\Node\Stmt\Return_;
+use PhpParser\Node\Stmt\Switch_;
 use PhpParser\Node\Stmt\TryCatch;
 use PhpParser\Node\Stmt\While_;
+use PhpParser\NodeFinder;
+use PHPStan\Type\ObjectType;
 use Rector\Rector\AbstractRector;
 use Symplify\RuleDocGenerator\ValueObject\CodeSample\CodeSample;
 use Symplify\RuleDocGenerator\ValueObject\RuleDefinition;
@@ -44,15 +53,29 @@ use Symplify\RuleDocGenerator\ValueObject\RuleDefinition;
  * After:
  *   throw new \Exception('Some error');
  *
- * The rule handles arbitrary expressions as the setError argument (strings,
- * variables, method calls, …) and recurses into nested blocks (if/else,
- * foreach, for, while, try/catch).
+ * setError() accepts strings as well as exception objects, and getError() may
+ * return a string, an exception or false. The thrown expression therefore
+ * depends on the static type of the setError argument:
+ *   - string     → throw new \Exception(<arg>);
+ *   - Throwable  → throw <arg>;
+ *   - otherwise  → throw <arg> instanceof \Throwable ? <arg> : new \Exception((string) <arg>);
+ *                  (a non-variable argument is first assigned to a temporary variable)
+ *
+ * The rule recurses into nested blocks (if/elseif/else, foreach, for, while,
+ * do-while, switch cases, try/catch/finally).
  *
  * @since  1.0.0
  * @see    \Joomla\Rector\Tests\Joomla6\SetErrorToExceptionRector\SetErrorToExceptionRectorTest
  */
 final class SetErrorToExceptionRector extends AbstractRector
 {
+    /**
+     * Variable names used in the method currently being refactored.
+     *
+     * @var array<string, true>
+     */
+    private array $usedVariableNames = [];
+
     public function getNodeTypes(): array
     {
         return [ClassMethod::class];
@@ -99,6 +122,14 @@ CODE_SAMPLE
             return null;
         }
 
+        $this->usedVariableNames = [];
+
+        foreach ((new NodeFinder())->findInstanceOf($node, Variable::class) as $variable) {
+            if (\is_string($variable->name)) {
+                $this->usedVariableNames[$variable->name] = true;
+            }
+        }
+
         $newStmts = $this->transformStmts($node->stmts);
 
         if ($newStmts === null) {
@@ -132,7 +163,10 @@ CODE_SAMPLE
 
             if ($next !== null && $this->isSetError($stmt) && $this->isReturnFalse($next)) {
                 /** @var Expression $stmt */
-                $result[] = $this->buildThrow($stmt);
+                foreach ($this->buildThrow($stmt) as $newStmt) {
+                    $result[] = $newStmt;
+                }
+
                 $i += 2;
                 $hasChanged = true;
                 continue;
@@ -187,12 +221,21 @@ CODE_SAMPLE
                     $changed           = true;
                 }
             }
-        } elseif ($stmt instanceof Foreach_ || $stmt instanceof For_ || $stmt instanceof While_) {
+        } elseif ($stmt instanceof Foreach_ || $stmt instanceof For_ || $stmt instanceof While_ || $stmt instanceof Do_) {
             $newStmts = $this->transformStmts($stmt->stmts);
 
             if ($newStmts !== null) {
                 $stmt->stmts = $newStmts;
                 $changed     = true;
+            }
+        } elseif ($stmt instanceof Switch_) {
+            foreach ($stmt->cases as $case) {
+                $newStmts = $this->transformStmts($case->stmts);
+
+                if ($newStmts !== null) {
+                    $case->stmts = $newStmts;
+                    $changed     = true;
+                }
             }
         } elseif ($stmt instanceof TryCatch) {
             $newStmts = $this->transformStmts($stmt->stmts);
@@ -267,24 +310,70 @@ CODE_SAMPLE
     // -------------------------------------------------------------------------
 
     /**
-     * Build:  throw new \Exception(<original_message_expr>);
+     * Build the throw statement, preceded by a temp-variable assignment when needed.
+     *
+     * @return Node\Stmt[]
      */
-    private function buildThrow(Expression $setErrorStmt): Expression
+    private function buildThrow(Expression $setErrorStmt): array
     {
         /** @var MethodCall $call */
-        $call = $setErrorStmt->expr;
+        $call     = $setErrorStmt->expr;
+        $firstArg = $call->args[0] ?? null;
 
-        $args      = [];
-        $firstArg  = $call->args[0] ?? null;
-
-        if ($firstArg instanceof Arg) {
-            $args[] = new Arg($firstArg->value);
+        if (!$firstArg instanceof Arg) {
+            return [new Expression(new Throw_(new New_(new Name\FullyQualified('Exception'))))];
         }
 
-        return new Expression(
+        $value = $firstArg->value;
+        $type  = $this->getType($value);
+
+        // setError() also accepts exception objects: re-throw them unchanged.
+        if ((new ObjectType('Throwable'))->isSuperTypeOf($type)->yes()) {
+            return [new Expression(new Throw_($value))];
+        }
+
+        if ($type->isString()->yes()) {
+            return [new Expression(new Throw_($this->createException($value)))];
+        }
+
+        // Unknown type (e.g. getError() returns string|Exception|false): decide at runtime.
+        $stmts = [];
+
+        if (!$value instanceof Variable || !\is_string($value->name)) {
+            $tempVariable = new Variable($this->createTempVariableName());
+            $stmts[]      = new Expression(new Assign($tempVariable, $value));
+            $value        = $tempVariable;
+        }
+
+        $stmts[] = new Expression(
             new Throw_(
-                new New_(new Name\FullyQualified('Exception'), $args)
+                new Ternary(
+                    new Instanceof_($value, new Name\FullyQualified('Throwable')),
+                    $value,
+                    $this->createException(new StringCast($value))
+                )
             )
         );
+
+        return $stmts;
+    }
+
+    private function createException(Expr $message): New_
+    {
+        return new New_(new Name\FullyQualified('Exception'), [new Arg($message)]);
+    }
+
+    private function createTempVariableName(): string
+    {
+        $name   = 'error';
+        $suffix = 2;
+
+        while (isset($this->usedVariableNames[$name])) {
+            $name = 'error' . $suffix++;
+        }
+
+        $this->usedVariableNames[$name] = true;
+
+        return $name;
     }
 }
