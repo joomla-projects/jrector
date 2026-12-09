@@ -41,6 +41,9 @@ final class AddedFileCollectorServiceTest extends TestCase
         $collector = new AddedFileCollectorService(false);
 
         $collector->addFile(new AddedFileWithContent($target, '<?php // generated'));
+
+        // The CLI progress line is part of the contract; asserting it also keeps it out of the PHPUnit output.
+        $this->expectOutputString(\sprintf("[jrector] created %s\n", str_replace('\\', '/', $target)));
         $collector->writeAddedFiles();
 
         $this->assertFileExists($target);
@@ -54,6 +57,8 @@ final class AddedFileCollectorServiceTest extends TestCase
 
         $collector = new AddedFileCollectorService(false);
         $collector->addFile(new AddedFileWithContent($target, '<?php // generated'));
+
+        $this->expectOutputString('');
         $collector->writeAddedFiles();
 
         $this->assertSame(
@@ -73,6 +78,7 @@ final class AddedFileCollectorServiceTest extends TestCase
 
         $this->assertCount(1, $collector->getAddedFiles());
 
+        $this->expectOutputString(\sprintf("[jrector] created %s\n", str_replace('\\', '/', $target)));
         $collector->writeAddedFiles();
 
         $this->assertSame('<?php // first', file_get_contents($target));

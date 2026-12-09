@@ -17,7 +17,7 @@ use Rector\Config\RectorConfig;
 
 return static function (RectorConfig $rectorConfig): void {
     $rectorConfig->singleton(RenamedClassHandlerService::class, static function () {
-        return new RenamedClassHandlerService(realpath(__DIR__ . '/../../../../../../'));
+        return new RenamedClassHandlerService(\dirname(__DIR__));
     });
 
     $rectorConfig->singleton(FileRenameCollectorService::class, static function () {

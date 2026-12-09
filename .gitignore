@@ -4,6 +4,11 @@
 /_classmap.json
 /joomla/
 
-# Rename scripts written by FileRenameCollectorService while the MVC tests run.
+# Rename scripts written by FileRenameCollectorService while the rule tests run.
 # They carry a generation timestamp, so they would change on every run.
-rules-tests/**/Fixture/rename.php
+rules-tests/**/rename.php
+
+# Class maps written by RenamedClassHandlerService while the MVC tests run. The one of
+# JoomlaPostRefactoringClassRenameRector is test input and stays tracked.
+rules-tests/**/_classmap.json
+!rules-tests/Joomla3/MVC/JoomlaPostRefactoringClassRenameRector/_classmap.json
