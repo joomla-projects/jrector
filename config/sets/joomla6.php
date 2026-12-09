@@ -30,7 +30,7 @@ return static function (RectorConfig $rectorConfig): void {
     ]);
 
     $rectorConfig->sets([
-        //JoomlaSetList::JOOMLA_6_PLUGINS,
+        JoomlaSetList::JOOMLA_6_PLUGINS,
         JoomlaSetList::JOOMLA_6_MODULES,
         JoomlaSetList::JOOMLA_6_TEMPLATES,
     ]);
