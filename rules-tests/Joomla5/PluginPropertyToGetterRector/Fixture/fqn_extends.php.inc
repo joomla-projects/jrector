@@ -1,5 +1,6 @@
 <?php
 
+// No DatabaseAwareTrait: $this->db is left alone, CMSPlugin itself has no getDatabase().
 class PlgSystemExample extends \Joomla\CMS\Plugin\CMSPlugin
 {
     public function onAfterInitialise(): void
@@ -11,11 +12,12 @@ class PlgSystemExample extends \Joomla\CMS\Plugin\CMSPlugin
 -----
 <?php
 
+// No DatabaseAwareTrait: $this->db is left alone, CMSPlugin itself has no getDatabase().
 class PlgSystemExample extends \Joomla\CMS\Plugin\CMSPlugin
 {
     public function onAfterInitialise(): void
     {
         $lang = $this->getApplication()->getLanguage();
-        $db   = $this->getDatabase();
+        $db   = $this->db;
     }
 }

@@ -1,9 +1,12 @@
 <?php
 
 use Joomla\CMS\Plugin\CMSPlugin;
+use Joomla\Database\DatabaseAwareTrait;
 
 class PlgContentExample extends CMSPlugin
 {
+    use DatabaseAwareTrait;
+
     public function onContentPrepare(): void
     {
         $app   = $this->app;
@@ -16,9 +19,12 @@ class PlgContentExample extends CMSPlugin
 <?php
 
 use Joomla\CMS\Plugin\CMSPlugin;
+use Joomla\Database\DatabaseAwareTrait;
 
 class PlgContentExample extends CMSPlugin
 {
+    use DatabaseAwareTrait;
+
     public function onContentPrepare(): void
     {
         $app   = $this->getApplication();
