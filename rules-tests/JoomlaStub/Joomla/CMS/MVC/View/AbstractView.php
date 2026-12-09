@@ -8,8 +8,27 @@ declare(strict_types=1);
 
 namespace Joomla\CMS\MVC\View;
 
-abstract class AbstractView
+use Joomla\CMS\Document\DocumentAwareInterface;
+use Joomla\CMS\Object\LegacyPropertyManagementTrait;
+
+abstract class AbstractView implements DocumentAwareInterface
 {
+    use LegacyPropertyManagementTrait {
+        get as private legacyGet;
+    }
+
+    /**
+     * Like the real AbstractView, get() is overridden to proxy to the model.
+     */
+    public function get($property, $default = null)
+    {
+        return null;
+    }
+
+    public function setDocument($document)
+    {
+    }
+
     public function getModel($name = null)
     {
         return null;

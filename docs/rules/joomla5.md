@@ -381,6 +381,7 @@ The `LegacyPropertyManagementTrait` provided `get()` / `set()` accessors as a co
 | `$this->get('key', $default)` | `$this->key ?? $default` |
 | `$this->get('key')` | `$this->key ?? null` |
 | `$this->set('key', $value)` | `$this->key = $value` |
+| `$this->get('list.limit')` | `$this->{'list.limit'} ?? null` |
 
 The rule applies to any class that uses `LegacyPropertyManagementTrait` directly or inherits it from a parent class. Direct trait usage is detected from the AST; inherited usage is resolved via PHPStan's `ReflectionProvider`, which requires `autoloadPaths()`.
 
@@ -435,6 +436,8 @@ The default value for `->get()` is passed through unchanged — variables, metho
 - Calls where the first argument is not a string literal (dynamic keys cannot be safely converted to a property access).
 - `$this->set('key')` calls with only one argument are left untouched (no value to assign).
 - Classes that do not use `LegacyPropertyManagementTrait` (directly or via inheritance) are skipped entirely.
+- `get()` / `set()` calls when the class or a parent overrides that method instead of using the trait's implementation. In particular `AbstractView` overrides `get()` to proxy to the model, so `$this->get('Items')` in views is left alone (see `HtmlViewGetToModelGetRector`); `set()` in views is still converted.
+- `$this->set()` calls whose return value is used (e.g. `$old = $this->set('foo', 1)`): the trait's `set()` returns the previous value, which an assignment would not.
 - Only `$this->get()` / `$this->set()` are handled. Calls on other objects (`$model->get(...)`) require type inference and are out of scope.
 
 ### Configuration
