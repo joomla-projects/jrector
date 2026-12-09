@@ -15,22 +15,47 @@ namespace Joomla\Rector\Joomla6\Plugin;
 use Joomla\Rector\Joomla6\Event\JoomlaEventMap;
 use PhpParser\Comment\Doc;
 use PhpParser\Node;
+use PhpParser\Node\Expr\Array_;
 use PhpParser\Node\Expr\ArrayItem;
+use PhpParser\Node\Expr\ArrowFunction;
 use PhpParser\Node\Expr\Assign;
+use PhpParser\Node\Expr\AssignOp;
+use PhpParser\Node\Expr\AssignRef;
+use PhpParser\Node\Expr\Closure;
+use PhpParser\Node\Expr\FuncCall;
+use PhpParser\Node\Expr\List_;
 use PhpParser\Node\Expr\MethodCall;
+use PhpParser\Node\Expr\New_;
+use PhpParser\Node\Expr\PostDec;
+use PhpParser\Node\Expr\PostInc;
+use PhpParser\Node\Expr\PreDec;
+use PhpParser\Node\Expr\PreInc;
+use PhpParser\Node\Expr\StaticCall;
 use PhpParser\Node\Expr\Variable;
 use PhpParser\Node\FunctionLike;
 use PhpParser\Node\Identifier;
 use PhpParser\Node\Name;
 use PhpParser\Node\Param;
+use PhpParser\Node\Scalar\Int_;
 use PhpParser\Node\Scalar\String_;
+use PhpParser\Node\StaticVar;
+use PhpParser\Node\Stmt\Catch_;
 use PhpParser\Node\Stmt\Class_;
 use PhpParser\Node\Stmt\ClassMethod;
 use PhpParser\Node\Stmt\Expression;
+use PhpParser\Node\Stmt\Foreach_;
+use PhpParser\Node\Stmt\Global_;
 use PhpParser\Node\Stmt\Return_;
+use PhpParser\Node\Stmt\Static_;
+use PhpParser\Node\Stmt\Unset_;
+use PhpParser\NodeVisitor;
+use PHPStan\Analyser\Scope;
 use PHPStan\Reflection\ReflectionProvider;
 use Rector\Contract\Rector\ConfigurableRectorInterface;
+use Rector\NodeTypeResolver\Node\AttributeKey;
+use Rector\NodeTypeResolver\PHPStan\ParametersAcceptorSelectorVariantsWrapper;
 use Rector\Rector\AbstractRector;
+use Rector\Reflection\ReflectionResolver;
 use Symplify\RuleDocGenerator\ValueObject\CodeSample\CodeSample;
 use Symplify\RuleDocGenerator\ValueObject\RuleDefinition;
 
@@ -80,6 +105,7 @@ final class LegacyHandlerSignatureRector extends AbstractRector implements Confi
     public function __construct(
         private readonly JoomlaEventMap $eventMap,
         private readonly ReflectionProvider $reflectionProvider,
+        private readonly ReflectionResolver $reflectionResolver,
     ) {
     }
 
@@ -181,7 +207,7 @@ CODE_SAMPLE
     // -------------------------------------------------------------------------
 
     /**
-     * @param array<string, string> $subscribedEvents method name => event name
+     * @param array<string, list<string>> $subscribedEvents method name => event names
      */
     private function refactorHandler(ClassMethod $method, array $subscribedEvents): bool
     {
@@ -191,15 +217,29 @@ CODE_SAMPLE
 
         $methodName = $method->name->toString();
 
-        // The event name comes from getSubscribedEvents() first, so handlers whose method name
+        // The event names come from getSubscribedEvents() first, so handlers whose method name
         // differs from the event name are covered too.
-        $eventName = $subscribedEvents[$methodName] ?? (str_starts_with($methodName, 'on') ? $methodName : null);
+        $eventNames = $subscribedEvents[$methodName] ?? (str_starts_with($methodName, 'on') ? [$methodName] : []);
 
-        if ($eventName === null) {
+        if ($eventNames === []) {
             return false;
         }
 
-        $eventClass = $this->eventMap->resolveEventClassByName($eventName, $this->extraNameMap);
+        // Every event the method is subscribed to must resolve to a known event class.
+        $eventClasses = [];
+
+        foreach ($eventNames as $eventName) {
+            $concreteClass = $this->eventMap->resolveEventClassByName($eventName, $this->extraNameMap);
+
+            if ($concreteClass === null) {
+                return false;
+            }
+
+            $eventClasses[$concreteClass] = $concreteClass;
+        }
+
+        // A method subscribed to several events is typed with their common event class.
+        $eventClass = $this->resolveCommonEventClass(array_values($eventClasses));
 
         if ($eventClass === null) {
             return false;
@@ -209,6 +249,19 @@ CODE_SAMPLE
 
         if ($definition === null || $definition['order'] === []) {
             return false;
+        }
+
+        // Each event passes its arguments in its own order; they must match the common class.
+        foreach ($eventClasses as $concreteClass) {
+            $concreteDefinition = $this->eventMap->resolveDefinition($this->eventArgumentMap, $concreteClass);
+            $parameterCount     = \count($method->params);
+
+            if (
+                $concreteDefinition === null
+                || \array_slice($concreteDefinition['order'], 0, $parameterCount) !== \array_slice($definition['order'], 0, $parameterCount)
+            ) {
+                return false;
+            }
         }
 
         // Idempotence: the handler already takes an event object.
@@ -225,16 +278,18 @@ CODE_SAMPLE
             return false;
         }
 
-        $assignments = [];
+        $assignments       = [];
+        $eventVariableName = $this->resolveEventVariableName($method);
 
         foreach ($method->params as $position => $param) {
             if (!$param->var instanceof Variable || !\is_string($param->var->name) || $param->variadic) {
                 return false;
             }
 
-            // A reference parameter that is reassigned in the body writes its value back to the
-            // caller. A getter cannot do that, so the handler is left for manual conversion.
-            if ($param->byRef && $this->isVariableReassigned($method, $param->var->name)) {
+            // A reference parameter that is written to in the body was meant to hand a new value
+            // back to the caller. A getter cannot express that, so the handler is left for manual
+            // conversion to a setter.
+            if ($param->byRef && $this->isVariableWritten($method, $param->var->name)) {
                 return false;
             }
 
@@ -248,13 +303,13 @@ CODE_SAMPLE
             $assignments[] = new Expression(
                 new Assign(
                     new Variable($param->var->name),
-                    new MethodCall(new Variable('event'), $getter)
+                    new MethodCall(new Variable($eventVariableName), $getter)
                 )
             );
         }
 
         $method->params = [
-            new Param(new Variable('event'), null, new Name\FullyQualified($eventClass)),
+            new Param(new Variable($eventVariableName), null, new Name\FullyQualified($eventClass)),
         ];
 
         $method->stmts = array_merge($assignments, $method->stmts);
@@ -264,9 +319,84 @@ CODE_SAMPLE
             $method->returnType = new Identifier('void');
         }
 
-        $this->rewriteDocblock($method, $eventClass);
+        $this->rewriteDocblock($method, $eventClass, $eventVariableName);
 
         return true;
+    }
+
+    /**
+     * Returns the common event class of the given concrete event classes, or null when they have
+     * none that is specific enough to carry an argument list.
+     *
+     * @param list<string> $eventClasses
+     */
+    private function resolveCommonEventClass(array $eventClasses): ?string
+    {
+        if (\count($eventClasses) === 1) {
+            return $eventClasses[0];
+        }
+
+        $candidates = [$eventClasses[0]];
+
+        if ($this->reflectionProvider->hasClass($eventClasses[0])) {
+            foreach ($this->reflectionProvider->getClass($eventClasses[0])->getParents() as $parentReflection) {
+                $candidates[] = $parentReflection->getName();
+            }
+        }
+
+        foreach ($candidates as $candidate) {
+            if (JoomlaEventMap::isGenericEventClass($candidate)) {
+                return null;
+            }
+
+            foreach ($eventClasses as $eventClass) {
+                if ($eventClass === $candidate) {
+                    continue;
+                }
+
+                if (
+                    !$this->reflectionProvider->hasClass($eventClass)
+                    || !$this->reflectionProvider->hasClass($candidate)
+                    || !$this->reflectionProvider->getClass($eventClass)->isSubclassOfClass($this->reflectionProvider->getClass($candidate))
+                ) {
+                    continue 2;
+                }
+            }
+
+            return $candidate;
+        }
+
+        return null;
+    }
+
+    /**
+     * Returns a name for the event parameter that does not clash with a variable of the method.
+     */
+    private function resolveEventVariableName(ClassMethod $method): string
+    {
+        $usedNames = [];
+
+        $this->traverseNodesWithCallable($method, static function (Node $node) use (&$usedNames): ?Node {
+            if ($node instanceof Variable && \is_string($node->name)) {
+                $usedNames[$node->name] = true;
+            }
+
+            return null;
+        });
+
+        foreach (['event', 'eventObject'] as $candidate) {
+            if (!isset($usedNames[$candidate])) {
+                return $candidate;
+            }
+        }
+
+        $suffix = 2;
+
+        while (isset($usedNames['eventObject' . $suffix])) {
+            ++$suffix;
+        }
+
+        return 'eventObject' . $suffix;
     }
 
     private function alreadyHasEventParameter(ClassMethod $method): bool
@@ -295,26 +425,135 @@ CODE_SAMPLE
     }
 
     /**
-     * Tells whether the variable is assigned to anywhere in the method body, ignoring closures.
+     * Tells whether the variable itself is written to anywhere in the method body.
+     *
+     * Only writes to the variable count; `$param->x = 1` changes the object, not the variable.
+     * Closures and arrow functions have their own scope and are ignored, except for a closure
+     * that imports the variable by reference.
      */
-    private function isVariableReassigned(ClassMethod $method, string $variableName): bool
+    private function isVariableWritten(ClassMethod $method, string $variableName): bool
     {
-        $isReassigned = false;
+        $isWritten = false;
 
-        $this->traverseNodesWithCallable($method->stmts, static function (Node $node) use ($variableName, &$isReassigned): ?Node {
-            if (!$node instanceof Assign) {
-                return null;
+        $this->traverseNodesWithCallable((array) $method->stmts, function (Node $node) use ($variableName, &$isWritten): ?int {
+            if ($node instanceof Closure) {
+                foreach ($node->uses as $use) {
+                    if ($use->byRef && $use->var->name === $variableName) {
+                        $isWritten = true;
+                    }
+                }
+
+                return NodeVisitor::DONT_TRAVERSE_CHILDREN;
             }
 
-            // Only a direct reassignment loses the reference; $param->x = 1 is fine.
-            if ($node->var instanceof Variable && $node->var->name === $variableName) {
-                $isReassigned = true;
+            if ($node instanceof ArrowFunction) {
+                return NodeVisitor::DONT_TRAVERSE_CHILDREN;
+            }
+
+            $targets = [];
+
+            if ($node instanceof Assign || $node instanceof AssignRef || $node instanceof AssignOp) {
+                $targets[] = $node->var;
+            } elseif ($node instanceof PreInc || $node instanceof PreDec || $node instanceof PostInc || $node instanceof PostDec) {
+                $targets[] = $node->var;
+            } elseif ($node instanceof Foreach_) {
+                $targets[] = $node->keyVar;
+                $targets[] = $node->valueVar;
+            } elseif ($node instanceof Unset_ || $node instanceof Global_ || $node instanceof Static_) {
+                $targets = $node->vars;
+            } elseif ($node instanceof Catch_) {
+                $targets[] = $node->var;
+            } elseif ($node instanceof FuncCall || $node instanceof MethodCall || $node instanceof StaticCall || $node instanceof New_) {
+                $targets = $this->resolveByReferenceArguments($node);
+            }
+
+            // `$alias = &$param;` lets the alias rebind the variable later on.
+            if ($node instanceof AssignRef) {
+                $targets[] = $node->expr;
+            }
+
+            foreach ($targets as $target) {
+                if ($target instanceof StaticVar) {
+                    $target = $target->var;
+                }
+
+                if ($target instanceof Node && $this->targetsVariable($target, $variableName)) {
+                    $isWritten = true;
+                }
             }
 
             return null;
         });
 
-        return $isReassigned;
+        return $isWritten;
+    }
+
+    /**
+     * Whether a write target is the variable itself or destructures into it.
+     */
+    private function targetsVariable(Node $target, string $variableName): bool
+    {
+        if ($target instanceof Variable) {
+            return $target->name === $variableName;
+        }
+
+        if ($target instanceof List_ || $target instanceof Array_) {
+            foreach ($target->items as $item) {
+                if ($item instanceof ArrayItem && $this->targetsVariable($item->value, $variableName)) {
+                    return true;
+                }
+            }
+        }
+
+        return false;
+    }
+
+    /**
+     * Returns the argument values that the called function or method takes by reference.
+     *
+     * @return Node[]
+     */
+    private function resolveByReferenceArguments(FuncCall|MethodCall|StaticCall|New_ $call): array
+    {
+        if ($call->isFirstClassCallable()) {
+            return [];
+        }
+
+        $scope = $call->getAttribute(AttributeKey::SCOPE);
+
+        if (!$scope instanceof Scope) {
+            return [];
+        }
+
+        $reflection = $this->reflectionResolver->resolveFunctionLikeReflectionFromCall($call);
+
+        if ($reflection === null) {
+            return [];
+        }
+
+        $parameters = ParametersAcceptorSelectorVariantsWrapper::select($reflection, $call, $scope)->getParameters();
+        $lastParam  = $parameters === [] ? null : $parameters[\count($parameters) - 1];
+        $targets    = [];
+
+        foreach ($call->getArgs() as $position => $arg) {
+            $parameter = null;
+
+            if ($arg->name instanceof Identifier) {
+                foreach ($parameters as $candidate) {
+                    if ($candidate->getName() === $arg->name->toString()) {
+                        $parameter = $candidate;
+                    }
+                }
+            } else {
+                $parameter = $parameters[$position] ?? ($lastParam !== null && $lastParam->isVariadic() ? $lastParam : null);
+            }
+
+            if ($parameter !== null && !$parameter->passedByReference()->no()) {
+                $targets[] = $arg->value;
+            }
+        }
+
+        return $targets;
     }
 
     private function returnsValue(ClassMethod $method): bool
@@ -340,7 +579,7 @@ CODE_SAMPLE
     /**
      * Replaces the `@param` lines of the old parameters with a single one for the event.
      */
-    private function rewriteDocblock(ClassMethod $method, string $eventClass): void
+    private function rewriteDocblock(ClassMethod $method, string $eventClass, string $eventVariableName): void
     {
         $docComment = $method->getDocComment();
 
@@ -362,7 +601,7 @@ CODE_SAMPLE
             }
 
             if (!$paramWritten) {
-                $result[]     = '     * @param   \\' . $eventClass . '  $event  The event.';
+                $result[]     = '     * @param   \\' . $eventClass . '  $' . $eventVariableName . '  The event.';
                 $paramWritten = true;
             }
         }
@@ -375,9 +614,12 @@ CODE_SAMPLE
     }
 
     /**
-     * Reads getSubscribedEvents() and returns `method name => event name`.
+     * Reads getSubscribedEvents() and returns `method name => event names`.
      *
-     * @return array<string, string>
+     * Supports both forms of SubscriberInterface: `'onEvent' => 'method'` and
+     * `'onEvent' => ['method', $priority]`.
+     *
+     * @return array<string, list<string>>
      */
     private function collectSubscribedEvents(Class_ $class): array
     {
@@ -390,12 +632,36 @@ CODE_SAMPLE
         $map = [];
 
         $this->traverseNodesWithCallable($method, static function (Node $node) use (&$map): ?Node {
-            if (!$node instanceof ArrayItem || !$node->value instanceof String_ || !$node->key instanceof String_) {
+            if (!$node instanceof ArrayItem || !$node->key instanceof String_) {
                 return null;
             }
 
+            $handler = $node->value;
+
+            // ['onContentPrepare' => ['myHandler', Priority::HIGH]] — the first item is the method name.
+            if ($handler instanceof Array_) {
+                $firstItem = $handler->items[0] ?? null;
+
+                if (
+                    !$firstItem instanceof ArrayItem
+                    || ($firstItem->key !== null && !($firstItem->key instanceof Int_ && $firstItem->key->value === 0))
+                ) {
+                    return null;
+                }
+
+                $handler = $firstItem->value;
+            }
+
             // ['onContentPrepare' => 'myHandler'] — the value is the method name.
-            $map[$node->value->value] = $node->key->value;
+            if (!$handler instanceof String_) {
+                return null;
+            }
+
+            $eventName = $node->key->value;
+
+            if (!\in_array($eventName, $map[$handler->value] ?? [], true)) {
+                $map[$handler->value][] = $eventName;
+            }
 
             return null;
         });
