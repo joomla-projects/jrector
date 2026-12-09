@@ -16,7 +16,7 @@ class ExampleModel
 class ExampleModel
 {
     /**
-     * @return stdClass|false
+     * @return \stdClass|false
      */
     public function loadItem()
     {

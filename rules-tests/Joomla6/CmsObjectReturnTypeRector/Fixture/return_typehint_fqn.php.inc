@@ -12,7 +12,7 @@ class ExampleModel
 
 class ExampleModel
 {
-    public function getItem(): stdClass
+    public function getItem(): \stdClass
     {
         return new \Joomla\CMS\Object\CMSObject();
     }

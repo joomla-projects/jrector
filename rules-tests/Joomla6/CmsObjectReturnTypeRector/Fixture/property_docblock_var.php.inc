@@ -18,12 +18,12 @@ class ExampleModel
 class ExampleModel
 {
     /**
-     * @var stdClass
+     * @var \stdClass
      */
     public $item;
 
     /**
-     * @var stdClass
+     * @var \stdClass
      */
     public $related;
 }

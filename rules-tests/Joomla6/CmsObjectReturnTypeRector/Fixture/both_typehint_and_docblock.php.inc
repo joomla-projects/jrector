@@ -20,9 +20,9 @@ class ExampleModel
     /**
      * Returns the item.
      *
-     * @return stdClass
+     * @return \stdClass
      */
-    public function getItem(): stdClass
+    public function getItem(): \stdClass
     {
         return new CMSObject();
     }

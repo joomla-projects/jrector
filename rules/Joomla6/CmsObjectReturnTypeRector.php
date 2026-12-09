@@ -16,12 +16,15 @@ use PhpParser\Comment\Doc;
 use PhpParser\Node;
 use PhpParser\Node\IntersectionType;
 use PhpParser\Node\Name;
+use PhpParser\Node\Name\FullyQualified;
 use PhpParser\Node\NullableType;
 use PhpParser\Node\Stmt\ClassMethod;
 use PhpParser\Node\Stmt\Function_;
 use PhpParser\Node\Stmt\Property;
 use PhpParser\Node\UnionType;
+use PHPStan\Analyser\NameScope;
 use Rector\Rector\AbstractRector;
+use Rector\StaticTypeMapper\Naming\NameScopeFactory;
 use Symplify\RuleDocGenerator\ValueObject\CodeSample\CodeSample;
 use Symplify\RuleDocGenerator\ValueObject\RuleDefinition;
 
@@ -35,11 +38,17 @@ use Symplify\RuleDocGenerator\ValueObject\RuleDefinition;
  * CMSObject was removed in Joomla 6. The type stdClass is its direct replacement
  * because CMSObject was effectively a thin wrapper around stdClass.
  *
- * Matches:
- *   CMSObject                      — short name
- *   \CMSObject                     — globally-qualified short name
+ * Names are matched by what they resolve to in the current file (namespace and
+ * use imports are honoured), both in native types and inside PHPDoc tags:
  *   \Joomla\CMS\Object\CMSObject   — fully-qualified name
- *   Joomla\CMS\Object\CMSObject    — FQN without leading backslash
+ *   CMSObject, JObject, ...        — any alias imported from Joomla\CMS\Object\CMSObject
+ *   CMSObject, \CMSObject          — unimported short name in the global namespace
+ * A CMSObject from another namespace (e.g. Acme\CMSObject) is left untouched.
+ * The replacement is always written fully qualified (\stdClass) so that it stays
+ * valid inside namespaced files.
+ *
+ * Narrowing a native return type to \stdClass while the method body still returns
+ * a CMSObject instance is safe: since Joomla 5 CMSObject extends \stdClass.
  *
  * @param, @property and parameter type hints are intentionally left untouched.
  *
@@ -50,6 +59,11 @@ final class CmsObjectReturnTypeRector extends AbstractRector
 {
     private const CMSOBJ_SHORT = 'CMSObject';
     private const CMSOBJ_FQN   = 'Joomla\CMS\Object\CMSObject';
+
+    public function __construct(
+        private readonly NameScopeFactory $nameScopeFactory
+    ) {
+    }
 
     public function getNodeTypes(): array
     {
@@ -73,9 +87,9 @@ public function getItem(): CMSObject
 CODE_SAMPLE,
                     <<<'CODE_SAMPLE'
 /**
- * @return stdClass
+ * @return \stdClass
  */
-public function getItem(): stdClass
+public function getItem(): \stdClass
 {
     return new CMSObject();
 }
@@ -105,7 +119,7 @@ CODE_SAMPLE
             $docComment = $node->getDocComment();
 
             if ($docComment !== null) {
-                $newDocText = $this->replaceDocTag($docComment->getText(), '@var');
+                $newDocText = $this->replaceDocTag($docComment->getText(), '@var', $node);
 
                 if ($newDocText !== $docComment->getText()) {
                     $node->setDocComment(new Doc($newDocText));
@@ -127,7 +141,7 @@ CODE_SAMPLE
             $docComment = $node->getDocComment();
 
             if ($docComment !== null) {
-                $newDocText = $this->replaceDocTag($docComment->getText(), '@return');
+                $newDocText = $this->replaceDocTag($docComment->getText(), '@return', $node);
 
                 if ($newDocText !== $docComment->getText()) {
                     $node->setDocComment(new Doc($newDocText));
@@ -150,7 +164,7 @@ CODE_SAMPLE
     private function replaceTypeNode(Node $type): ?Node
     {
         if ($type instanceof Name && $this->isCmsObjectName($type)) {
-            return new Name('stdClass');
+            return new FullyQualified('stdClass');
         }
 
         if ($type instanceof NullableType) {
@@ -181,13 +195,11 @@ CODE_SAMPLE
     }
 
     /**
-     * Returns true when the Name node refers to CMSObject in any of its forms.
+     * Returns true when the (resolved) Name node refers to Joomla's CMSObject.
      */
     private function isCmsObjectName(Name $name): bool
     {
-        $str = $name->toString();
-
-        return $str === self::CMSOBJ_SHORT || $str === self::CMSOBJ_FQN;
+        return $this->isNames($name, [self::CMSOBJ_FQN, self::CMSOBJ_SHORT]);
     }
 
     // -------------------------------------------------------------------------
@@ -195,25 +207,35 @@ CODE_SAMPLE
     // -------------------------------------------------------------------------
 
     /**
-     * Replace CMSObject with stdClass on every line that contains the given PHPDoc tag.
-     * All name forms are handled:
-     *   CMSObject, \CMSObject, Joomla\CMS\Object\CMSObject, \Joomla\CMS\Object\CMSObject
+     * Replace CMSObject with \stdClass on every line that contains the given PHPDoc tag.
+     * Every class-name token after the tag is resolved against the file's namespace and
+     * use imports; only whole tokens resolving to Joomla\CMS\Object\CMSObject (or the
+     * global CMSObject) are replaced.
      */
-    private function replaceDocTag(string $docText, string $tag): string
+    private function replaceDocTag(string $docText, string $tag, Node $node): string
     {
-        $lines   = explode("\n", $docText);
-        $changed = false;
+        $lines     = explode("\n", $docText);
+        $changed   = false;
+        $nameScope = null;
 
         foreach ($lines as &$line) {
-            if (!str_contains($line, $tag)) {
+            $tagPos = strpos($line, $tag);
+
+            if ($tagPos === false) {
                 continue;
             }
 
-            $newLine = (string) preg_replace(
-                '/\\\\?(?:Joomla\\\\CMS\\\\Object\\\\)?CMSObject\b/',
-                'stdClass',
-                $line
+            $offset = $tagPos + \strlen($tag);
+            $rest   = (string) preg_replace_callback(
+                '/(?<![\w\\\\$])\\\\?[A-Za-z_]\w*(?:\\\\[A-Za-z_]\w*)*(?![\w\\\\])/',
+                function (array $match) use (&$nameScope, $node): string {
+                    $nameScope ??= $this->nameScopeFactory->createNameScopeFromNodeWithoutTemplateTypes($node);
+
+                    return $this->isCmsObjectDocName($match[0], $nameScope) ? '\stdClass' : $match[0];
+                },
+                substr($line, $offset)
             );
+            $newLine = substr($line, 0, $offset) . $rest;
 
             if ($newLine !== $line) {
                 $line    = $newLine;
@@ -224,5 +246,15 @@ CODE_SAMPLE
         unset($line);
 
         return $changed ? implode("\n", $lines) : $docText;
+    }
+
+    /**
+     * Returns true when a PHPDoc class-name token resolves to Joomla's CMSObject.
+     */
+    private function isCmsObjectDocName(string $name, NameScope $nameScope): bool
+    {
+        $resolved = strtolower(ltrim($nameScope->resolveStringName($name), '\\'));
+
+        return $resolved === strtolower(self::CMSOBJ_FQN) || $resolved === strtolower(self::CMSOBJ_SHORT);
     }
 }
