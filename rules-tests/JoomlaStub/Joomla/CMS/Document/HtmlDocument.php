@@ -9,7 +9,7 @@ declare(strict_types=1);
 
 namespace Joomla\CMS\Document;
 
-class HtmlDocument
+class HtmlDocument extends Document
 {
     public function countModules(string $positionName, bool $withContentOnly = false)
     {

@@ -24,4 +24,12 @@ abstract class Factory
     {
         return null;
     }
+
+    /**
+     * @return  \Joomla\CMS\Document\Document
+     */
+    public static function getDocument()
+    {
+        return new \Joomla\CMS\Document\Document();
+    }
 }
