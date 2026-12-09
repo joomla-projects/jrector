@@ -21,12 +21,11 @@ Back to the [rule index](../rules.md).
 
 **Class:** `Joomla\Rector\Joomla5\ApplicationInputPropertyRector`
 
-Replaces `$var->input` with `$var->getInput()` inside method and function bodies where `$var` was assigned from any of the following calls:
+Replaces `->input` with `->getInput()` on application objects, i.e. on:
 
-- `Factory::getApplication()`
-- `JFactory::getApplication()`
-- `\Joomla\CMS\Factory::getApplication()`
-- `$this->getApplication()`
+- a direct call to one of `Factory::getApplication()`, `JFactory::getApplication()`, `\Joomla\CMS\Factory::getApplication()` or `$this->getApplication()` (e.g. `Factory::getApplication()->input->get('id')`)
+- a variable assigned from one of these calls in the same method or function body
+- any expression whose resolved type is a Joomla application class or interface (`CMSApplicationInterface`, `CMSApplication`, `SiteApplication`, `AdministratorApplication`, `WebApplicationInterface`, the legacy `JApplication*` aliases, …), e.g. `$this->app` when the property is typed or documented as `CMSApplication`
 
 Variable tracking is scoped per method or function body, so the variable name (`$app`, `$application`, etc.) can be anything.
 
@@ -106,7 +105,8 @@ Chained access is handled correctly — `$app->input->get(...)` becomes `$app->g
 
 ### What is NOT changed
 
-- `->input` on variables that are not directly assigned from a recognised `getApplication()` call in the same method or function body.
+- `->input` on expressions that are neither a recognised `getApplication()` call, nor a variable assigned from one in the same method or function body, nor typed as an application (e.g. `$this->input` in controllers and models, or an untyped `$this->app`).
+- Write accesses, because a method call cannot be written to: assignment targets (including `list()`/`[]` destructuring and `foreach` targets), reference assignments, `++`/`--`, `isset()`, `unset()` and by-reference arguments. E.g. `isset($app->input)` and `$app->input = $input` stay as they are.
 
 ### Configuration
 
