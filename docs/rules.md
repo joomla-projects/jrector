@@ -33,7 +33,7 @@ Like the MVC rules above, these move and create files rather than only rewriting
 
 Both mechanisms are shared with the MVC rules:
 
-- **Moves** go through `FileRenameCollectorService`, which writes one `rename.php` per project root. Run it once after Rector. It is only written when there is at least one real move — a file that would move onto itself is not registered.
+- **Moves** go through `FileRenameCollectorService`, which writes one `rename.php` per project root. Run it once after Rector. It is only written when there is at least one real move — a file that would move onto itself is not registered. Nothing is written during a `--dry-run`; the run lists the moves instead.
 - **New files** go through `AddedFileCollectorService`, which creates them directly. An existing file is never overwritten, and nothing is written during a `--dry-run`; the run reports what it would create instead.
 
 ## [Joomla 4](rules/joomla4.md)

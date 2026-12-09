@@ -122,7 +122,7 @@ With the configuration ready, start with a dry run to preview what Rector will c
 vendor/bin/rector --dry-run --clear-cache
 ```
 
-If you are happy with the results, run it without `--dry-run`.
+A dry run writes nothing to disk: instead of generating `rename.php` and `_classmap.json` it prints the files it would write and the moves `rename.php` would contain. If you are happy with the results, run it without `--dry-run`.
 
 Review all changes and commit them to your Git repository before going further. At this point the file contents have been modified but the files are still in their original locations. Committing now helps Git recognise the relationship between the old and new files. If you change the file contents and move them in the same commit, Git may not recognise that the moved file is the same as the old one, and you will lose the file history.
 

@@ -130,7 +130,7 @@ final class AddedFileCollectorService
             return;
         }
 
-        $isDryRun = $this->isDryRun();
+        $isDryRun = DryRunDetector::isDryRun();
 
         foreach ($this->addedFiles as $addedFile) {
             $filePath = $addedFile->getFilePath();
@@ -161,34 +161,5 @@ final class AddedFileCollectorService
 
             echo \sprintf("[jrector] created %s\n", $addedFile->getNormalisedFilePath());
         }
-    }
-
-    /**
-     * Whether Rector runs in preview mode.
-     *
-     * The dry run flag is a console option that Rector reads straight off the input and turns
-     * into its Configuration value object; it never reaches SimpleParameterProvider, and that
-     * object is built per run and is not available to a shared service. Reading the command
-     * line is therefore the only reliable way to see it from here.
-     *
-     * @return  bool
-     * @since   1.0.0
-     */
-    private function isDryRun(): bool
-    {
-        $arguments = $_SERVER['argv'] ?? [];
-
-        if (!\is_array($arguments)) {
-            return false;
-        }
-
-        foreach ($arguments as $argument) {
-            // Option::DRY_RUN and Option::DRY_RUN_SHORT, as registered by Rector itself.
-            if ($argument === '--dry-run' || $argument === '-n') {
-                return true;
-            }
-        }
-
-        return false;
     }
 }

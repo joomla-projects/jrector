@@ -107,4 +107,28 @@ final class FileRenameCollectorServiceTest extends TestCase
         $this->assertStringContainsString("'site/router.php'", $script);
         $this->assertStringContainsString("'site/src/Service/Router.php'", $script);
     }
+
+    public function testWritesNoScriptDuringADryRun(): void
+    {
+        $collector = new Collector(true);
+        $collector->addRename(
+            $this->workingDirectory,
+            $this->workingDirectory . '/site/router.php',
+            $this->workingDirectory . '/site/src/Service/Router.php'
+        );
+
+        $root = rtrim(str_replace('\\', '/', $this->workingDirectory), '/');
+
+        $this->expectOutputString(
+            "[jrector] would write {$root}/rename.php\n"
+            . "[jrector]   site/router.php => site/src/Service/Router.php\n"
+        );
+
+        unset($collector);
+
+        $this->assertFileDoesNotExist(
+            $this->workingDirectory . '/rename.php',
+            'A --dry-run is a preview and must not touch the disk.'
+        );
+    }
 }
