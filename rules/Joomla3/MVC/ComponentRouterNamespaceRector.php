@@ -16,7 +16,6 @@ use Joomla\Rector\NodeManipulator\NamespaceWrapper;
 use PhpParser\Node;
 use PhpParser\Node\Identifier;
 use PhpParser\Node\Stmt\Class_;
-use PhpParser\Node\Stmt\Namespace_;
 use Rector\Contract\Rector\ConfigurableRectorInterface;
 use Rector\PhpParser\Node\FileNode;
 use Rector\Rector\AbstractRector;
@@ -188,17 +187,7 @@ CODE_SAMPLE,
      */
     private function findRouterClass(FileNode $fileNode): ?Class_
     {
-        foreach ($fileNode->stmts as $stmt) {
-            if ($stmt instanceof Namespace_) {
-                return null;
-            }
-
-            if ($stmt instanceof Class_ && $stmt->name instanceof Identifier) {
-                return $stmt;
-            }
-        }
-
-        return null;
+        return ComponentRouterDetector::findRouterClass($fileNode->stmts);
     }
 
     /**

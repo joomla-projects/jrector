@@ -161,6 +161,8 @@ A Joomla 3 component has neither a service provider nor an extension class. This
 
 The templates are derived from `com_banners` of Joomla 6.1.2, reduced to the services every component needs. Category, tag and HTML registry services are deliberately left out — registering a service a component does not provide fails at runtime.
 
+The router services (`RouterFactory` in the provider, `RouterServiceInterface` on the extension class) are only added when the site side has a class based `router.php` — the kind `ComponentRouterNamespaceRector` converts — or already has `src/Service/Router.php`. Joomla's `RouterFactory` throws "No router available for this application." when `<Namespace>\Site\Service\Router` does not exist. Without them, a function based `router.php` keeps working through Joomla's legacy router.
+
 Unlike the other rules this one **creates** files, which needs one extra service:
 
 ```php

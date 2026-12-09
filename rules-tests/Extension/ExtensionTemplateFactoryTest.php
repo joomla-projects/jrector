@@ -38,6 +38,18 @@ final class ExtensionTemplateFactoryTest extends TestCase
         $this->assertStringContainsString('use Acme\\Example\\Administrator\\Extension\\ExampleComponent;', $code);
         $this->assertStringContainsString("new MVCFactory('\\\\Acme\\\\Example')", $code);
         $this->assertStringContainsString('implements ServiceProviderInterface', $code);
+        $this->assertStringNotContainsString('RouterFactory', $code);
+    }
+
+    public function testComponentProviderWithRouterRegistersAndInjectsTheRouterFactory(): void
+    {
+        $code = $this->factory->componentProvider('Acme\\Example', 'Example', true);
+
+        $this->assertValidPhp($code);
+        $this->assertStringContainsString('use Joomla\\CMS\\Component\\Router\\RouterFactoryInterface;', $code);
+        $this->assertStringContainsString('use Joomla\\CMS\\Extension\\Service\\Provider\\RouterFactory;', $code);
+        $this->assertStringContainsString("new RouterFactory('\\\\Acme\\\\Example')", $code);
+        $this->assertStringContainsString('$component->setRouterFactory($container->get(RouterFactoryInterface::class));', $code);
     }
 
     public function testComponentExtensionClassIsValidPhpAndNamespaced(): void
@@ -46,7 +58,17 @@ final class ExtensionTemplateFactoryTest extends TestCase
 
         $this->assertValidPhp($code);
         $this->assertStringContainsString('namespace Acme\\Example\\Administrator\\Extension;', $code);
-        $this->assertStringContainsString('class ExampleComponent extends MVCComponent', $code);
+        $this->assertMatchesRegularExpression('/class ExampleComponent extends MVCComponent\R\{\R\}/', $code);
+        $this->assertStringNotContainsString('RouterService', $code);
+    }
+
+    public function testComponentExtensionClassWithRouterImplementsTheRouterService(): void
+    {
+        $code = $this->factory->componentExtensionClass('Acme\\Example', 'Example', true);
+
+        $this->assertValidPhp($code);
+        $this->assertStringContainsString('class ExampleComponent extends MVCComponent implements RouterServiceInterface', $code);
+        $this->assertStringContainsString('use RouterServiceTrait;', $code);
     }
 
     public function testModuleProviderUsesTheClientSpecificHelperNamespace(): void

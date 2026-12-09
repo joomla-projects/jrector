@@ -31,6 +31,11 @@ use Webmozart\Assert\Assert;
  * for them. Neither file is overwritten if it already exists, so the rule is idempotent and
  * cannot clobber a hand written provider.
  *
+ * The router services (RouterFactory, RouterServiceInterface) are only added when the site side
+ * has a class based router.php, i.e. one ComponentRouterNamespaceRector moves to
+ * src/Service/Router.php, or that file exists already. Joomla's RouterFactory throws
+ * "No router available for this application." for a component without that class.
+ *
  * The templates are derived from com_banners of Joomla 6.1.2
  * (administrator/components/com_banners/services/provider.php and
  * .../src/Extension/BannersComponent.php), reduced to the services every component needs.
@@ -131,17 +136,22 @@ CODE_SAMPLE,
             return null;
         }
 
+        // Joomla's RouterFactory throws when <Namespace>\Site\Service\Router does not exist, so
+        // the router services are only wired up for a router ComponentRouterNamespaceRector
+        // converts. A function based router.php keeps working through Joomla's legacy router.
+        $withRouter = ComponentRouterDetector::hasClassRouter($projectRoot);
+
         $this->addedFileCollectorService->addFile(
             new AddedFileWithContent(
                 $adminRoot . '/services/provider.php',
-                $this->templateFactory->componentProvider($namespacePrefix, $componentName)
+                $this->templateFactory->componentProvider($namespacePrefix, $componentName, $withRouter)
             )
         );
 
         $this->addedFileCollectorService->addFile(
             new AddedFileWithContent(
                 $adminRoot . '/src/Extension/' . $componentName . 'Component.php',
-                $this->templateFactory->componentExtensionClass($namespacePrefix, $componentName)
+                $this->templateFactory->componentExtensionClass($namespacePrefix, $componentName, $withRouter)
             )
         );
 
