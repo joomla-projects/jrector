@@ -14,13 +14,17 @@ namespace Joomla\Rector\Joomla6\Template;
 
 use PhpParser\Node;
 use PhpParser\Node\Expr;
+use PhpParser\Node\Expr\ArrowFunction;
 use PhpParser\Node\Expr\Assign;
+use PhpParser\Node\Expr\Closure;
 use PhpParser\Node\Expr\MethodCall;
 use PhpParser\Node\Expr\StaticCall;
 use PhpParser\Node\Expr\Variable;
+use PhpParser\Node\Stmt;
 use PhpParser\Node\Stmt\Class_;
 use PhpParser\Node\Stmt\ClassMethod;
-use PhpParser\NodeVisitor;
+use PhpParser\Node\Stmt\Expression;
+use PhpParser\Node\Stmt\Function_;
 use PHPStan\Reflection\ReflectionProvider;
 use Rector\PhpParser\Node\FileNode;
 use Rector\Rector\AbstractRector;
@@ -38,8 +42,12 @@ use Symplify\RuleDocGenerator\ValueObject\RuleDefinition;
  *
  *   1. the class implements `Joomla\CMS\Document\DocumentAwareInterface` => `$this->getDocument()`
  *   2. the class has a `getApplication()` => `$this->getApplication()->getDocument()`
- *   3. a variable in scope holds `Factory::getApplication()` => `$app->getDocument()`
+ *   3. a variable assigned from `Factory::getApplication()` earlier in the same or an enclosing
+ *      statement list, and visible in the current function/closure scope => `$app->getDocument()`
  *   4. otherwise the call is left alone
+ *
+ * Checks 1 and 2 need `$this`, so they are not used in static methods, static closures/arrow
+ * functions and anonymous classes.
  *
  * @since  1.0.0
  * @see    \Joomla\Rector\Tests\Joomla6\Template\FactoryGetDocumentRector\FactoryGetDocumentRectorTest
@@ -138,14 +146,10 @@ CODE_SAMPLE
                 continue;
             }
 
-            // Check 3 is scoped to the method the variable was assigned in.
-            $replacement = $classLevelReplacement ?? $this->buildApplicationVariableReplacement($method);
+            // There is no $this in a static method, but check 3 may still apply.
+            $thisReplacement = $method->isStatic() ? null : $classLevelReplacement;
 
-            if ($replacement === null) {
-                continue;
-            }
-
-            if ($this->replaceFactoryCalls($method, $replacement)) {
+            if ($this->replaceInStatements($method->stmts, $thisReplacement, null)) {
                 $hasChanged = true;
             }
         }
@@ -159,63 +163,125 @@ CODE_SAMPLE
      */
     private function refactorFileScope(FileNode $fileNode): ?FileNode
     {
-        $applicationVariable = null;
-
-        // Collect only from the file scope; class bodies are handled by refactorClass().
-        $this->traverseNodesWithCallable($fileNode->stmts, function (Node $node) use (&$applicationVariable) {
-            if ($node instanceof Class_) {
-                return NodeVisitor::DONT_TRAVERSE_CHILDREN;
-            }
-
-            if ($applicationVariable !== null) {
-                return null;
-            }
-
-            $applicationVariable = $this->matchApplicationAssignment($node);
-
-            return null;
-        });
-
-        if ($applicationVariable === null) {
-            return null;
-        }
-
-        $replacement = new MethodCall(new Variable($applicationVariable), 'getDocument');
-        $hasChanged  = false;
-
-        $this->traverseNodesWithCallable($fileNode->stmts, function (Node $node) use ($replacement, &$hasChanged) {
-            if ($node instanceof Class_) {
-                return NodeVisitor::DONT_TRAVERSE_CHILDREN;
-            }
-
-            if (!$this->isFactoryGetDocumentCall($node)) {
-                return null;
-            }
-
-            $hasChanged = true;
-
-            return clone $replacement;
-        });
-
-        return $hasChanged ? $fileNode : null;
+        return $this->replaceInStatements($fileNode->stmts, null, null) ? $fileNode : null;
     }
 
-    private function replaceFactoryCalls(ClassMethod $method, Expr $replacement): bool
+    /**
+     * Walks a statement list in order. Check 3 only uses an application variable that was assigned
+     * in an earlier statement of this list or of an enclosing one, so it is known to exist.
+     *
+     * @param Node[] $stmts
+     */
+    private function replaceInStatements(array $stmts, ?Expr $thisReplacement, ?string $applicationVariable): bool
     {
         $hasChanged = false;
 
-        $this->traverseNodesWithCallable($method, function (Node $node) use ($replacement, &$hasChanged) {
-            if (!$this->isFactoryGetDocumentCall($node)) {
-                return null;
+        foreach ($stmts as $stmt) {
+            if ($this->replaceInChildren($stmt, $thisReplacement, $applicationVariable)) {
+                $hasChanged = true;
             }
 
-            $hasChanged = true;
-
-            // Cloned, so every call site gets its own node.
-            return clone $replacement;
-        });
+            if ($stmt instanceof Expression) {
+                $applicationVariable = $this->matchApplicationAssignment($stmt->expr) ?? $applicationVariable;
+            }
+        }
 
         return $hasChanged;
+    }
+
+    /**
+     * Replaces the calls below $node, honouring the scopes of functions, closures and classes.
+     */
+    private function replaceInChildren(Node $node, ?Expr $thisReplacement, ?string $applicationVariable): bool
+    {
+        // Named classes are handled by refactorClass(); in anonymous ones $this is another object.
+        if ($node instanceof Class_) {
+            return false;
+        }
+
+        if ($node instanceof Function_) {
+            return $this->replaceInStatements($node->stmts, null, null);
+        }
+
+        if ($node instanceof Closure) {
+            $imported = false;
+
+            foreach ($node->uses as $use) {
+                $imported = $imported || ($applicationVariable !== null && $this->isName($use->var, $applicationVariable));
+            }
+
+            return $this->replaceInStatements(
+                $node->stmts,
+                $node->static ? null : $thisReplacement,
+                $imported ? $applicationVariable : null
+            );
+        }
+
+        if ($node instanceof ArrowFunction) {
+            $thisReplacement = $node->static ? null : $thisReplacement;
+
+            foreach ($node->params as $param) {
+                if ($applicationVariable !== null && $this->isName($param->var, $applicationVariable)) {
+                    $applicationVariable = null;
+                }
+            }
+        }
+
+        $hasChanged = false;
+
+        foreach ($node->getSubNodeNames() as $name) {
+            $subNode = $node->{$name};
+
+            if (\is_array($subNode) && $subNode !== [] && array_filter($subNode, static fn ($item): bool => !$item instanceof Stmt) === []) {
+                if ($this->replaceInStatements($subNode, $thisReplacement, $applicationVariable)) {
+                    $hasChanged = true;
+                }
+
+                continue;
+            }
+
+            $items = \is_array($subNode) ? $subNode : [$subNode];
+
+            foreach ($items as $key => $item) {
+                if (!$item instanceof Node) {
+                    continue;
+                }
+
+                $replacement = $this->isFactoryGetDocumentCall($item)
+                    ? $this->buildReplacement($thisReplacement, $applicationVariable)
+                    : null;
+
+                if ($replacement instanceof Expr) {
+                    // Cloned, so every call site gets its own node.
+                    if (\is_array($subNode)) {
+                        $node->{$name}[$key] = $replacement;
+                    } else {
+                        $node->{$name} = $replacement;
+                    }
+
+                    $hasChanged = true;
+
+                    continue;
+                }
+
+                if ($this->replaceInChildren($item, $thisReplacement, $applicationVariable)) {
+                    $hasChanged = true;
+                }
+            }
+        }
+
+        return $hasChanged;
+    }
+
+    private function buildReplacement(?Expr $thisReplacement, ?string $applicationVariable): ?Expr
+    {
+        if ($thisReplacement instanceof Expr) {
+            return clone $thisReplacement;
+        }
+
+        return $applicationVariable === null
+            ? null
+            : new MethodCall(new Variable($applicationVariable), 'getDocument');
     }
 
     private function isFactoryGetDocumentCall(Node $node): bool
@@ -237,24 +303,6 @@ CODE_SAMPLE
 
         return \in_array($node->class->getLast(), self::FACTORY_NAMES, true)
             || $className === 'Joomla\\CMS\\Factory';
-    }
-
-    /**
-     * Returns the name of the first variable assigned from Factory::getApplication() in the method.
-     */
-    private function buildApplicationVariableReplacement(ClassMethod $method): ?MethodCall
-    {
-        $variableName = null;
-
-        $this->traverseNodesWithCallable($method, function (Node $node) use (&$variableName): ?Node {
-            if ($variableName === null) {
-                $variableName = $this->matchApplicationAssignment($node);
-            }
-
-            return null;
-        });
-
-        return $variableName === null ? null : new MethodCall(new Variable($variableName), 'getDocument');
     }
 
     /**
