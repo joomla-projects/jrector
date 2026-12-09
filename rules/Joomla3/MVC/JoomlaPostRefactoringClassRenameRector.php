@@ -99,10 +99,6 @@ CODE_SAMPLE
 
         $oldToNewClasses = $this->renamedClassHandlerService->getOldToNewMap($applicationSide);
 
-        if (\getenv('CI') && ($node instanceof FileNode || $node instanceof Namespace_)) {
-            \fwrite(\STDERR, \sprintf("JRDEBUG file=%s side=%s count=%d svc=%s\n", $this->getFile()->getFilePath(), $applicationSide, \count($oldToNewClasses), \json_encode((array) $this->renamedClassHandlerService)));
-        }
-
         if ($oldToNewClasses === []) {
             return null;
         }
