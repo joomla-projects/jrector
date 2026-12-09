@@ -13,18 +13,18 @@ namespace Joomla\Rector\Joomla3\MVC;
 
 use PhpParser\Modifiers;
 use PhpParser\Node;
+use PhpParser\Node\Expr\ArrowFunction;
+use PhpParser\Node\Expr\Closure;
 use PhpParser\Node\Expr\MethodCall;
 use PhpParser\Node\Expr\StaticCall;
 use PhpParser\Node\Expr\Variable;
 use PhpParser\Node\Identifier;
 use PhpParser\Node\Name;
 use PhpParser\Node\Stmt\Class_;
-use PhpParser\Node\Stmt\ClassLike;
 use PhpParser\Node\Stmt\ClassMethod;
+use PhpParser\NodeVisitor;
 use PHPStan\Reflection\ClassReflection;
-use PHPStan\Type\ObjectType;
 use Rector\Contract\Rector\ConfigurableRectorInterface;
-use Rector\PhpParser\Node\BetterNodeFinder;
 use Rector\Privatization\NodeManipulator\VisibilityManipulator;
 use Rector\Privatization\VisibilityGuard\ClassMethodVisibilityGuard;
 use Rector\Reflection\ReflectionResolver;
@@ -60,31 +60,23 @@ final class HtmlHelpersRector extends LegacyMVCToJ4Rector implements Configurabl
      */
     private $visibilityManipulator;
 
-    /**
-     * @readonly
-     * @var BetterNodeFinder
-     */
-    private $betterNodeFinder;
-
     public function __construct(
         RenamedClassHandlerService    $renamedClassHandlerService,
         FileRenameCollectorService    $fileRenameCollectorService,
         ClassMethodVisibilityGuard    $classMethodVisibilityGuard,
         VisibilityManipulator         $visibilityManipulator,
-        ReflectionResolver            $reflectionResolver,
-        BetterNodeFinder              $betterNodeFinder
+        ReflectionResolver            $reflectionResolver
     ) {
         parent::__construct($renamedClassHandlerService, $fileRenameCollectorService);
 
         $this->classMethodVisibilityGuard = $classMethodVisibilityGuard;
         $this->visibilityManipulator      = $visibilityManipulator;
         $this->reflectionResolver         = $reflectionResolver;
-        $this->betterNodeFinder           = $betterNodeFinder;
     }
 
     public function getNodeTypes(): array
     {
-        return array_merge(parent::getNodeTypes(), [Class_::class, ClassMethod::class, StaticCall::class]);
+        return array_merge(parent::getNodeTypes(), [Class_::class, ClassMethod::class]);
     }
 
     /**
@@ -152,10 +144,6 @@ CODE_SAMPLE
             return $this->refactorClassMethod($node);
         }
 
-        if ($node instanceof StaticCall) {
-            return $this->refactorStaticCall($node);
-        }
-
         /**
          * Add namespace and move the file
          */
@@ -208,7 +196,11 @@ CODE_SAMPLE
     }
 
     /**
-     * Convert an abstract class to non-abstract
+     * Convert an abstract class to non-abstract, its static methods to non-static ones, and the local static calls to
+     * those methods into `$this->method()` calls.
+     *
+     * The static calls are handled here, walking down from the class, because Rector 2 no longer provides parent node
+     * information to find the class / method a static call is in.
      *
      * @param   Class_  $node
      *
@@ -216,13 +208,60 @@ CODE_SAMPLE
      */
     private function refactorClass(Class_ $node)
     {
-        if (!$node->isAbstract()) {
-            return null;
+        $hasChanged = false;
+
+        if ($node->isAbstract()) {
+            $node->flags = $node->flags & ~Modifiers::ABSTRACT;
+            $hasChanged  = true;
         }
 
-        $node->flags = $node->flags & ~Modifiers::ABSTRACT;
+        // Convert static methods to non-static, remembering which ones were converted
+        $convertedMethods = [];
 
-        return $node;
+        foreach ($node->getMethods() as $classMethod) {
+            if ($this->refactorClassMethod($classMethod) === null) {
+                continue;
+            }
+
+            $hasChanged = true;
+
+            if (!$classMethod->isStatic()) {
+                $convertedMethods[] = $classMethod->name->toLowerString();
+            }
+        }
+
+        // Convert local static calls to the converted methods, but only inside non-static methods
+        if ($convertedMethods !== [] && $node->name instanceof Identifier) {
+            $className = $node->name->toLowerString();
+
+            foreach ($node->getMethods() as $classMethod) {
+                if ($classMethod->isStatic() || $classMethod->stmts === null) {
+                    continue;
+                }
+
+                $this->traverseNodesWithCallable(
+                    $classMethod->stmts,
+                    function (Node $subNode) use ($className, $convertedMethods, &$hasChanged) {
+                        // Nested classes have their own self/static; static closures have no $this
+                        if ($subNode instanceof Class_
+                            || (($subNode instanceof Closure || $subNode instanceof ArrowFunction) && $subNode->static)) {
+                            return NodeVisitor::DONT_TRAVERSE_CHILDREN;
+                        }
+
+                        if (!$subNode instanceof StaticCall
+                            || !$this->isLocalStaticCall($subNode, $className, $convertedMethods)) {
+                            return null;
+                        }
+
+                        $hasChanged = true;
+
+                        return new MethodCall(new Variable('this'), $subNode->name, $subNode->args);
+                    }
+                );
+            }
+        }
+
+        return $hasChanged ? $node : null;
     }
 
     /**
@@ -265,82 +304,32 @@ CODE_SAMPLE
     }
 
     /**
-     * Refactor a static method call to non-static, within the same class only
+     * Is this a static call to one of the given methods of the class we are in?
      *
-     * @param   StaticCall  $staticCall
+     * @param   StaticCall  $staticCall        The static call to check
+     * @param   string      $className         The lowercase short name of the class we are in
+     * @param   string[]    $convertedMethods  Lowercase names of this class' methods converted to non-static
      *
-     * @return  MethodCall|null
+     * @return  bool
      * @since   1.0.0
-     * @see     \Rector\RemovingStatic\Rector\ClassMethod\LocallyCalledStaticMethodToNonStaticRector
      */
-    private function refactorStaticCall(StaticCall $staticCall): ?MethodCall
+    private function isLocalStaticCall(StaticCall $staticCall, string $className, array $convertedMethods): bool
     {
-        $classLike = $this->betterNodeFinder->findParentType($staticCall, ClassLike::class);
-
-        if (!$classLike instanceof ClassLike) {
-            return null;
+        if (!$staticCall->class instanceof Name || !$staticCall->name instanceof Identifier) {
+            return false;
         }
 
-        /** @var ClassMethod[] $classMethods */
-        $classMethods = $this->betterNodeFinder->findInstanceOf($classLike, ClassMethod::class);
-
-        foreach ($classMethods as $classMethod) {
-            if (!$this->isClassMethodMatchingStaticCall($classMethod, $staticCall)) {
-                continue;
-            }
-
-            if ($this->isInStaticClassMethod($staticCall)) {
-                continue;
-            }
-
-            $thisVariable = new Variable('this');
-
-            return new MethodCall($thisVariable, $staticCall->name, $staticCall->args);
+        if (!\in_array($staticCall->name->toLowerString(), $convertedMethods, true)) {
+            return false;
         }
 
-        return null;
-    }
+        $calledClass = $staticCall->class->toLowerString();
 
-    /**
-     * Are we inside a static class method?
-     *
-     * @param   StaticCall  $staticCall
-     *
-     * @return bool
-     * @since   1.0.0
-     * @see     \Rector\RemovingStatic\Rector\ClassMethod\LocallyCalledStaticMethodToNonStaticRector
-     */
-    private function isInStaticClassMethod(StaticCall $staticCall): bool
-    {
-        $locationClassMethod = $this->betterNodeFinder->findParentType($staticCall, ClassMethod::class);
-
-        if (!$locationClassMethod instanceof ClassMethod) {
-            return \false;
+        if (\in_array($calledClass, ['self', 'static'], true)) {
+            return true;
         }
 
-        return $locationClassMethod->isStatic();
-    }
-
-    /**
-     * @param   ClassMethod  $classMethod
-     * @param   StaticCall   $staticCall
-     *
-     * @return bool
-     * @since   1.0.0
-     * @see     \Rector\RemovingStatic\Rector\ClassMethod\LocallyCalledStaticMethodToNonStaticRector
-     */
-    private function isClassMethodMatchingStaticCall(ClassMethod $classMethod, StaticCall $staticCall): bool
-    {
-        $classLike = $this->betterNodeFinder->findParentType($classMethod, ClassLike::class);
-
-        if (!$classLike instanceof ClassLike) {
-            return \false;
-        }
-
-        $className  = (string) $this->nodeNameResolver->getName($classLike);
-        $objectType = new ObjectType($className);
-        $callerType = $this->nodeTypeResolver->getType($staticCall->class);
-
-        return $objectType->equals($callerType);
+        // The class name has already been namespaced by the time we get here, so compare the short names
+        return $staticCall->class->getLast() !== '' && strtolower($staticCall->class->getLast()) === $className;
     }
 }
