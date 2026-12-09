@@ -15,7 +15,10 @@ declare(strict_types=1);
  *
  *   1. it has a documentation section in docs/rules/joomla<N>.md (or is covered by docs/mvc.md),
  *   2. it is listed in the rule index docs/rules.md,
- *   3. it appears in the example configuration assets/rector.php.
+ *   3. it is reachable from the example configuration assets/rector.php: either the rule is
+ *      mentioned there directly, or it is registered in a set under config/sets/ that
+ *      assets/rector.php loads (directly or through another set). Commented-out set references
+ *      don't count.
  *
  * Without this check the three drift apart as soon as the number of rules grows: a rule gets
  * written, and nobody notices that no user can find it.
@@ -66,6 +69,100 @@ if ($ruleFiles === []) {
     exit(1);
 }
 
+/**
+ * Returns the PHP code of a file with all comments removed.
+ */
+function codeWithoutComments(string $file): string
+{
+    $code = '';
+
+    foreach (token_get_all((string) file_get_contents($file)) as $token) {
+        if (\is_array($token)) {
+            if (\in_array($token[0], [\T_COMMENT, \T_DOC_COMMENT], true)) {
+                continue;
+            }
+
+            $code .= $token[1];
+
+            continue;
+        }
+
+        $code .= $token;
+    }
+
+    return $code;
+}
+
+/**
+ * Returns the set files (basenames under config/sets/) that the given code loads, either by path
+ * (".../config/sets/joomla6.php") or through a JoomlaSetList constant.
+ *
+ * @param   array<string, string>  $setConstants  JoomlaSetList constant name => set file basename
+ *
+ * @return  string[]
+ */
+function referencedSets(string $code, array $setConstants): array
+{
+    $sets = [];
+
+    if (preg_match_all('#config/sets/([\w-]+\.php)#', $code, $matches)) {
+        $sets = $matches[1];
+    }
+
+    if (preg_match_all('/JoomlaSetList::(\w+)/', $code, $matches)) {
+        foreach ($matches[1] as $constant) {
+            if (isset($setConstants[$constant])) {
+                $sets[] = $setConstants[$constant];
+            }
+        }
+    }
+
+    return array_values(array_unique($sets));
+}
+
+// JoomlaSetList constant name => set file basename, e.g. JOOMLA_6_PLUGINS => joomla6-plugins.php
+$setConstants = [];
+
+if (preg_match_all(
+    '#const\s+(\w+)\s*=\s*__DIR__\s*\.\s*[\'"]/\.\./\.\./config/sets/([\w-]+\.php)[\'"]#',
+    (string) file_get_contents($root . '/rules/Set/JoomlaSetList.php'),
+    $matches,
+    \PREG_SET_ORDER
+)) {
+    foreach ($matches as $match) {
+        $setConstants[$match[1]] = $match[2];
+    }
+}
+
+// Walk the sets assets/rector.php loads, following sets that load other sets.
+$pendingSets = referencedSets(codeWithoutComments($root . '/assets/rector.php'), $setConstants);
+$loadedSets  = [];
+
+while ($pendingSets !== []) {
+    $set = array_shift($pendingSets);
+
+    if (isset($loadedSets[$set]) || !is_file($root . '/config/sets/' . $set)) {
+        continue;
+    }
+
+    $loadedSets[$set] = codeWithoutComments($root . '/config/sets/' . $set);
+    $pendingSets      = array_merge($pendingSets, referencedSets($loadedSets[$set], $setConstants));
+}
+
+/**
+ * Is the rule registered (not just mentioned in a comment) in one of the loaded sets?
+ */
+function isInLoadedSet(string $shortName, array $loadedSets): bool
+{
+    foreach ($loadedSets as $code) {
+        if (preg_match('/\b' . preg_quote($shortName, '/') . '::class\b/', $code) === 1) {
+            return true;
+        }
+    }
+
+    return false;
+}
+
 $assetsConfig = (string) file_get_contents($root . '/assets/rector.php');
 $ruleIndex    = (string) file_get_contents($root . '/docs/rules.md');
 $mvcDoc       = is_file($root . '/docs/mvc.md') ? (string) file_get_contents($root . '/docs/mvc.md') : '';
@@ -97,7 +194,7 @@ foreach ($ruleFiles as $ruleFile) {
     $documented  = false;
 
     if (is_file($versionDoc)) {
-        $documented = preg_match('/^## ' . preg_quote($shortName, '/') . '$/m', (string) file_get_contents($versionDoc)) === 1;
+        $documented = preg_match('/^## ' . preg_quote($shortName, '/') . '\r?$/m', (string) file_get_contents($versionDoc)) === 1;
     }
 
     // The structural Joomla 3 MVC rules are documented in the MVC guide instead.
@@ -118,8 +215,11 @@ foreach ($ruleFiles as $ruleFile) {
         $problems[] = \sprintf('%s: not listed in the rule index docs/rules.md.', $relativePath);
     }
 
-    if (!str_contains($assetsConfig, $shortName)) {
-        $problems[] = \sprintf('%s: no entry in assets/rector.php.', $relativePath);
+    if (!str_contains($assetsConfig, $shortName) && !isInLoadedSet($shortName, $loadedSets)) {
+        $problems[] = \sprintf(
+            '%s: neither listed in assets/rector.php nor part of a set that assets/rector.php loads.',
+            $relativePath
+        );
     }
 }
 
