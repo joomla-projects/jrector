@@ -15,7 +15,7 @@ class ExampleRouter extends JComponentRouterBase
 namespace Acme\Example\Site\Service;
 
 defined('_JEXEC') or die;
-class Router extends JComponentRouterBase
+class Router extends \JComponentRouterBase
 {
     public function build(&$query)
     {

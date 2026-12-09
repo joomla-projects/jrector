@@ -16,9 +16,9 @@ use Joomla\Rector\Extension\ExtensionTemplateFactory;
 use Joomla\Rector\FileSystem\AddedFileCollectorService;
 use Joomla\Rector\FileSystem\AddedFileWithContent;
 use Joomla\Rector\Joomla3\MVC\FileRenameCollectorService;
+use Joomla\Rector\NodeManipulator\NamespaceWrapper;
 use PhpParser\Node;
 use PhpParser\Node\Identifier;
-use PhpParser\Node\Name;
 use PhpParser\Node\Stmt\Class_;
 use PhpParser\Node\Stmt\Namespace_;
 use Rector\Contract\Rector\ConfigurableRectorInterface;
@@ -170,7 +170,7 @@ CODE_SAMPLE,
         );
 
         $class->name     = new Identifier($name . 'Helper');
-        $node->stmts     = [new Namespace_(new Name($moduleNamespace . '\\Helper'), $node->stmts)];
+        $node->stmts     = NamespaceWrapper::wrap($node->stmts, $moduleNamespace . '\\Helper');
 
         return $node;
     }
