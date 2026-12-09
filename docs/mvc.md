@@ -23,6 +23,7 @@ We strongly recommend keeping your component's code in a subfolder of your repos
 - Refactor and namespace HTML helper classes (e.g. `JHtmlExample`) into HTML services.
 - Refactor and namespace custom form field classes (e.g. `JFormFieldExample`, `JFormFieldModal_Example`).
 - Refactor and namespace custom form rule classes (e.g. `JFormRuleExample`).
+  Core Joomla classes they extend or use (e.g. `JFormFieldList`, `JFormRuleEmail`) and classes of other extensions are left alone; the class rename set of `joomla-projects/typehints` maps the core ones.
 - Update PHP type hints and PHPDoc blocks.
 
 **What it cannot and will not do**
