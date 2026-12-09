@@ -616,7 +616,7 @@ CODE_SAMPLE,
 
     private function isTemplateFile(): bool
     {
-        $path = str_replace('\\', '/', $this->file->getFilePath());
+        $path = str_replace('\\', '/', $this->getFile()->getFilePath());
 
         if (preg_match('#(?:^|/)templates/[^/]+/(?:index|component|error|offline)\.php$#i', $path) === 1) {
             return true;
@@ -625,7 +625,7 @@ CODE_SAMPLE,
         // A template's index.php renders the document through <jdoc:include ... />.
         $isTemplate = false;
 
-        $this->traverseNodesWithCallable($this->file->getNewStmts(), static function (Node $node) use (&$isTemplate): ?Node {
+        $this->traverseNodesWithCallable($this->getFile()->getNewStmts(), static function (Node $node) use (&$isTemplate): ?Node {
             if ($node instanceof InlineHTML && stripos($node->value, '<jdoc:include') !== false) {
                 $isTemplate = true;
             }
