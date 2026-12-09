@@ -20,6 +20,7 @@ use Joomla\Rector\Joomla5\PluginSubscriberInterfaceRector;
 use Joomla\Rector\Joomla5\TableGetInstanceRector;
 use Joomla\Rector\Joomla5\ToolbarHelperToDocumentToolbarRector;
 use Joomla\Rector\Joomla5\ViewThisTypehintRector;
+use Joomla\Rector\Set\TypehintsSet;
 use Rector\Config\RectorConfig;
 
 /**
@@ -31,7 +32,7 @@ use Rector\Config\RectorConfig;
 return static function (RectorConfig $rectorConfig): void {
     $rectorConfig->sets([
         // Replace classes replaced in Joomla 5.0
-        __DIR__ . '/../../../typehints/rector/joomla_5_0.php',
+        TypehintsSet::path('joomla_5_0'),
     ]);
 
     // MVC and application

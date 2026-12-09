@@ -11,6 +11,7 @@
 declare(strict_types=1);
 
 use Joomla\Rector\Joomla4\JimportRector;
+use Joomla\Rector\Set\TypehintsSet;
 use Rector\Config\RectorConfig;
 
 /**
@@ -22,6 +23,6 @@ return static function (RectorConfig $rectorConfig): void {
 
     $rectorConfig->sets([
         // Replace legacy class names with the namespaced ones
-        __DIR__ . '/../../../typehints/rector/joomla_4_0.php',
+        TypehintsSet::path('joomla_4_0'),
     ]);
 };

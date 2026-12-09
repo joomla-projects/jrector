@@ -4,8 +4,58 @@
         "Read more about it at https://getcomposer.org/doc/01-basic-usage.md#installing-dependencies",
         "This file is @generated automatically"
     ],
-    "content-hash": "35204730d85eb27b2c5876dcdf411898",
+    "content-hash": "349f78e0c2849bb856ec6fe9f1211d61",
     "packages": [
+        {
+            "name": "joomla-projects/typehints",
+            "version": "0.1.0",
+            "source": {
+                "type": "git",
+                "url": "https://github.com/joomla-projects/typehints.git",
+                "reference": "f2f63af970f32351bb3bf166ce5238a1cff1850f"
+            },
+            "dist": {
+                "type": "zip",
+                "url": "https://api.github.com/repos/joomla-projects/typehints/zipball/f2f63af970f32351bb3bf166ce5238a1cff1850f",
+                "reference": "f2f63af970f32351bb3bf166ce5238a1cff1850f",
+                "shasum": ""
+            },
+            "require-dev": {
+                "guzzlehttp/guzzle": "^7.11.1",
+                "mnapoli/silly": "^1.10.0",
+                "nikic/php-parser": "^v5.7.0",
+                "php": "^7.4 | ^8.0",
+                "rector/rector": "^2.5.0"
+            },
+            "type": "library",
+            "autoload": {
+                "psr-4": {
+                    "Joomla\\JTypeHints\\": "JTypeHints"
+                }
+            },
+            "notification-url": "https://packagist.org/downloads/",
+            "license": [
+                "GPL-3.0+"
+            ],
+            "authors": [
+                {
+                    "name": "Nicholas K. Dionysopoulos",
+                    "email": "nicholas+dontspammeplease@dionysopoulos.me",
+                    "homepage": "https://www.dionysopoulos.me"
+                },
+                {
+                    "name": "Hannes Papenberg",
+                    "email": "hannes.papenberg@community.joomla.org",
+                    "homepage": "https://www.joomlager.de"
+                }
+            ],
+            "description": "Manage typehints for deprecated, non-namespaced Joomla! core API classes",
+            "support": {
+                "issues": "https://github.com/joomla-projects/typehints/issues",
+                "source": "https://github.com/joomla-projects/typehints/tree/0.1.0"
+            },
+            "time": "2026-06-22T08:40:44+00:00"
+        },
         {
             "name": "webmozart/assert",
             "version": "1.12.1",
@@ -626,56 +676,6 @@
                 }
             ],
             "time": "2026-12-03T17:54:29+00:00"
-        },
-        {
-            "name": "joomla-projects/typehints",
-            "version": "0.1.0",
-            "source": {
-                "type": "git",
-                "url": "https://github.com/joomla-projects/typehints.git",
-                "reference": "f2f63af970f32351bb3bf166ce5238a1cff1850f"
-            },
-            "dist": {
-                "type": "zip",
-                "url": "https://api.github.com/repos/joomla-projects/typehints/zipball/f2f63af970f32351bb3bf166ce5238a1cff1850f",
-                "reference": "f2f63af970f32351bb3bf166ce5238a1cff1850f",
-                "shasum": ""
-            },
-            "require-dev": {
-                "guzzlehttp/guzzle": "^7.11.1",
-                "mnapoli/silly": "^1.10.0",
-                "nikic/php-parser": "^v5.7.0",
-                "php": "^7.4 | ^8.0",
-                "rector/rector": "^2.5.0"
-            },
-            "type": "library",
-            "autoload": {
-                "psr-4": {
-                    "Joomla\\JTypeHints\\": "JTypeHints"
-                }
-            },
-            "notification-url": "https://packagist.org/downloads/",
-            "license": [
-                "GPL-3.0+"
-            ],
-            "authors": [
-                {
-                    "name": "Nicholas K. Dionysopoulos",
-                    "email": "nicholas+dontspammeplease@dionysopoulos.me",
-                    "homepage": "https://www.dionysopoulos.me"
-                },
-                {
-                    "name": "Hannes Papenberg",
-                    "email": "hannes.papenberg@community.joomla.org",
-                    "homepage": "https://www.joomlager.de"
-                }
-            ],
-            "description": "Manage typehints for deprecated, non-namespaced Joomla! core API classes",
-            "support": {
-                "issues": "https://github.com/joomla-projects/typehints/issues",
-                "source": "https://github.com/joomla-projects/typehints/tree/0.1.0"
-            },
-            "time": "2026-06-22T08:40:44+00:00"
         },
         {
             "name": "myclabs/deep-copy",

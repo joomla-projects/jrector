@@ -17,8 +17,10 @@ Before running Rector, ensure your code is committed to version control. This ma
 Install Rector via Composer by calling:
 
 ```
-composer require --dev rector/rector joomla-projects/jrector joomla-projects/typehints
+composer require --dev rector/rector joomla-projects/jrector
 ```
+
+This also installs `joomla-projects/typehints`, which provides the class renames used by the Joomla 4, 5 and 6 sets.
 
 After installation, Rector can be run with `vendor/bin/rector`, but do not run it until you have created a configuration file. If you only want to preview the changes, use `vendor/bin/rector --dry-run`.
 
