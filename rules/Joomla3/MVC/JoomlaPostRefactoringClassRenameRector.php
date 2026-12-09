@@ -13,6 +13,8 @@ use PhpParser\Node;
 use PhpParser\Node\FunctionLike;
 use PhpParser\Node\Identifier;
 use PhpParser\Node\Name;
+use PhpParser\Node\Name\FullyQualified;
+use PhpParser\Node\Stmt\Class_;
 use PhpParser\Node\Stmt\ClassLike;
 use PhpParser\Node\Stmt\Expression;
 use PhpParser\Node\Stmt\Namespace_;
@@ -101,10 +103,26 @@ CODE_SAMPLE
             return null;
         }
 
-        if (!$node instanceof Use_) {
-            $scope = $node->getAttribute(AttributeKey::SCOPE);
+        /**
+         * Class names in code are renamed here instead of through ClassRenamer: since Rector 2.6.x,
+         * ClassRenamer only looks names (and extends/implements) up in the global
+         * RenamedClassesDataCollector, which is filled by RenameClassRector's configuration, and
+         * ignores the map passed to renameNode(). The passed map is still used for docblocks.
+         */
+        if ($node instanceof FullyQualified) {
+            return $this->renameName($node, $oldToNewClasses);
+        }
 
-            return $this->classRenamer->renameNode($node, $oldToNewClasses, $scope);
+        if ($node instanceof Name) {
+            return null;
+        }
+
+        if (!$node instanceof Use_) {
+            $hasChanged = $node instanceof Class_ && $this->renameClassParents($node, $oldToNewClasses);
+            $scope      = $node->getAttribute(AttributeKey::SCOPE);
+            $renamed    = $this->classRenamer->renameNode($node, $oldToNewClasses, $scope);
+
+            return $renamed ?? ($hasChanged ? $node : null);
         }
 
         if (!SimpleParameterProvider::provideBoolParameter(Option::AUTO_IMPORT_NAMES)) {
@@ -112,6 +130,53 @@ CODE_SAMPLE
         }
 
         return $this->processCleanUpUse($node, $oldToNewClasses);
+    }
+
+    /**
+     * @param   array<string, string>  $oldToNewClasses
+     */
+    private function renameName(FullyQualified $name, array $oldToNewClasses): ?FullyQualified
+    {
+        if ($name->getAttribute(AttributeKey::IS_FUNCCALL_NAME) === true) {
+            return null;
+        }
+
+        // extends is handled on the Class_ node, so a class never ends up extending itself
+        if ($name->getAttribute(AttributeKey::IS_CLASS_EXTENDS) === true) {
+            return null;
+        }
+
+        $newName = $oldToNewClasses[$name->toString()] ?? null;
+
+        return $newName === null ? null : new FullyQualified($newName);
+    }
+
+    /**
+     * @param   array<string, string>  $oldToNewClasses
+     */
+    private function renameClassParents(Class_ $class, array $oldToNewClasses): bool
+    {
+        $hasChanged = false;
+
+        if ($class->extends instanceof FullyQualified) {
+            $newName = $oldToNewClasses[$class->extends->toString()] ?? null;
+
+            if ($newName !== null && $newName !== $this->getName($class)) {
+                $class->extends = new FullyQualified($newName);
+                $hasChanged     = true;
+            }
+        }
+
+        foreach ($class->implements as $key => $implement) {
+            $newName = $oldToNewClasses[$implement->toString()] ?? null;
+
+            if ($newName !== null) {
+                $class->implements[$key] = new FullyQualified($newName);
+                $hasChanged              = true;
+            }
+        }
+
+        return $hasChanged;
     }
 
     /**
