@@ -925,10 +925,11 @@ Verified against Joomla 6.1.1:
 
 | Before | After |
 |--------|-------|
-| `$doc->addStyleSheet($url)` | `$wa->registerAndUseStyle($name, $url)` |
-| `$doc->addScript($url)` | `$wa->registerAndUseScript($name, $url)` |
+| `$doc->addStyleSheet($url, $options, $attribs)` | `$wa->registerAndUseStyle($name, $url, $options, $attribs)` |
+| `$doc->addScript($url, $options, $attribs)` | `$wa->registerAndUseScript($name, $url, $options, $attribs)` |
 | `$doc->addStyleDeclaration($css)` | `$wa->addInlineStyle($css)` |
 | `$doc->addScriptDeclaration($js)` | `$wa->addInlineScript($js)` |
+| `$doc->addScriptDeclaration($js, 'module')` | `$wa->addInlineScript($js, [], ['type' => 'module'])` |
 | `HTMLHelper::_('stylesheet', $file)` | `$wa->registerAndUseStyle($name, $file)` |
 | `HTMLHelper::_('script', $file)` | `$wa->registerAndUseScript($name, $file)` |
 
@@ -938,7 +939,9 @@ Verified against Joomla 6.1.1:
 
 ### Obtaining `$wa`
 
-`$wa = ...->getWebAssetManager();` is inserted once per scope — per method, or once at file level for a template — directly before the first rewritten call. If `$wa` is already assigned in that scope, nothing is inserted. The source depends on the receiver: `$doc->getWebAssetManager()` for a document variable, `$this->getWebAssetManager()` in a template file where `$this` is the document, and `$this->getDocument()->getWebAssetManager()` otherwise.
+`$wa = ...->getWebAssetManager();` is inserted once per scope (per method, or once at file level), in the innermost statement list that contains every use of `$wa`, directly before the first statement using it. So a call inside an `if` gets its `$wa` inside that `if`, after the document variable is assigned there. An existing `$wa = ...` assignment is reused only when it precedes every use; one that comes later does not count.
+
+The source depends on the receiver: `$doc->getWebAssetManager()` for a document variable and `$this->getWebAssetManager()` where `$this` is the document. For `HTMLHelper::_()` calls without a document variable it is `$this->getWebAssetManager()` in a template file (`templates/<name>/index.php` etc., or a file containing `<jdoc:include`), `$this->getDocument()->getWebAssetManager()` in a non-static method of a class that has `getDocument()` (e.g. an `HtmlView`), and `\Joomla\CMS\Factory::getApplication()->getDocument()->getWebAssetManager()` everywhere else, e.g. in static methods and layout files. The application document is also used when a variable of the source is not defined at the insertion point.
 
 ### Before / After
 
@@ -961,7 +964,8 @@ $wa->addInlineScript('console.log("hi");');
 
 - Calls with a dynamic path argument. A name generated from a variable or a concatenation is not reliable.
 - `HTMLHelper::_('behavior.*')` and `bootstrap.*`. These need `useScript()` with the correct core asset names and a mapping table of their own — deliberately out of scope.
-- `HTMLHelper::_('stylesheet', $file, $options)` with a third argument. The option arrays of `HTMLHelper` and of the WebAssetManager do not mean the same thing, so passing them through would be a guess.
+- `HTMLHelper::_('stylesheet', $file, $options)` with a third argument. The `HTMLHelper` options (`relative`, `pathOnly`, ...) control path resolution and have no WebAssetManager counterpart, so passing them through would be a guess. The `$options` / `$attribs` of `addScript()` / `addStyleSheet()` mean the same in both APIs and are carried over.
+- `addScript()` / `addStyleSheet()` with a non-array second or third argument (the Joomla 3 signature `addScript($url, $type, $defer, $async)`), and calls with named or unpacked arguments.
 - `addScriptOptions()`, which is not deprecated.
 - Calls on receivers whose type does not resolve to a document.
 - Already converted code.

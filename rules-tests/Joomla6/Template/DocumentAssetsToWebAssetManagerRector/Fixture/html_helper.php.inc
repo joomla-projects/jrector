@@ -4,6 +4,7 @@ namespace Joomla\Rector\Tests\Joomla6\Template\DocumentAssetsToWebAssetManagerRe
 
 use Joomla\CMS\HTML\HTMLHelper;
 
+// No getDocument() here, so the application document is used.
 class HtmlHelperRenderer
 {
     public function render(): void
@@ -21,11 +22,12 @@ namespace Joomla\Rector\Tests\Joomla6\Template\DocumentAssetsToWebAssetManagerRe
 
 use Joomla\CMS\HTML\HTMLHelper;
 
+// No getDocument() here, so the application document is used.
 class HtmlHelperRenderer
 {
     public function render(): void
     {
-        $wa = $this->getDocument()->getWebAssetManager();
+        $wa = \Joomla\CMS\Factory::getApplication()->getDocument()->getWebAssetManager();
         $wa->registerAndUseStyle('com_example.admin', 'media/com_example/css/admin.css');
         $wa->registerAndUseScript('com_example.admin', 'media/com_example/js/admin.js');
     }

@@ -15,15 +15,28 @@ namespace Joomla\Rector\Joomla6\Template;
 use PhpParser\Node;
 use PhpParser\Node\Arg;
 use PhpParser\Node\Expr;
+use PhpParser\Node\Expr\Array_;
+use PhpParser\Node\Expr\ArrayItem;
 use PhpParser\Node\Expr\Assign;
+use PhpParser\Node\Expr\AssignRef;
 use PhpParser\Node\Expr\MethodCall;
 use PhpParser\Node\Expr\StaticCall;
 use PhpParser\Node\Expr\Variable;
+use PhpParser\Node\Name\FullyQualified;
 use PhpParser\Node\Scalar\String_;
 use PhpParser\Node\Stmt;
+use PhpParser\Node\Stmt\Case_;
+use PhpParser\Node\Stmt\Catch_;
 use PhpParser\Node\Stmt\Class_;
+use PhpParser\Node\Stmt\ClassMethod;
+use PhpParser\Node\Stmt\Else_;
+use PhpParser\Node\Stmt\ElseIf_;
 use PhpParser\Node\Stmt\Expression;
+use PhpParser\Node\Stmt\Finally_;
+use PhpParser\Node\Stmt\Foreach_;
+use PhpParser\Node\Stmt\InlineHTML;
 use PhpParser\NodeVisitor;
+use PHPStan\Reflection\ReflectionProvider;
 use PHPStan\Type\ObjectType;
 use Rector\Contract\Rector\ConfigurableRectorInterface;
 use Rector\PhpParser\Node\FileNode;
@@ -93,7 +106,32 @@ final class DocumentAssetsToWebAssetManagerRector extends AbstractRector impleme
         'script'     => 'registerAndUseScript',
     ];
 
+    /**
+     * Default `type` of Document::addScriptDeclaration() / addStyleDeclaration().
+     *
+     * @var array<string, string>
+     */
+    private const INLINE_DEFAULT_TYPES = [
+        'addStyleDeclaration'  => 'text/css',
+        'addScriptDeclaration' => 'text/javascript',
+    ];
+
     private string $assetNamePrefix = '';
+
+    /**
+     * The class whose methods are processed, null at file scope.
+     */
+    private ?Class_ $currentClass = null;
+
+    /**
+     * The method that is processed, null at file scope.
+     */
+    private ?ClassMethod $currentMethod = null;
+
+    public function __construct(
+        private readonly ReflectionProvider $reflectionProvider,
+    ) {
+    }
 
     /**
      * @param array<string, mixed> $configuration
@@ -147,18 +185,28 @@ CODE_SAMPLE,
 
             $hasChanged = false;
 
+            $this->currentClass = $node;
+
             foreach ($node->getMethods() as $method) {
-                if ($method->stmts !== null && $this->refactorScope($method->stmts, false)) {
+                $this->currentMethod = $method;
+
+                if ($method->stmts !== null && $this->refactorScope($method->stmts, false, $this->getParameterNames($method))) {
                     $method->stmts = $this->pendingStmts;
                     $hasChanged    = true;
                 }
             }
 
+            $this->currentClass  = null;
+            $this->currentMethod = null;
+
             return $hasChanged ? $node : null;
         }
 
         /** @var FileNode $node */
-        if (!$this->refactorScope($node->stmts, true)) {
+        $this->currentClass  = null;
+        $this->currentMethod = null;
+
+        if (!$this->refactorScope($node->stmts, true, [])) {
             return null;
         }
 
@@ -179,9 +227,10 @@ CODE_SAMPLE,
     /**
      * Rewrites one scope — a method body or the top level of a file.
      *
-     * @param Stmt[] $stmts
+     * @param Stmt[]   $stmts
+     * @param string[] $definedVariables Variables that are defined on entering the scope
      */
-    private function refactorScope(array $stmts, bool $isFileScope): bool
+    private function refactorScope(array $stmts, bool $isFileScope, array $definedVariables): bool
     {
         $documentVariables = $this->collectDocumentVariables($stmts);
         $waSource          = null;
@@ -210,17 +259,12 @@ CODE_SAMPLE,
             return false;
         }
 
-        $this->pendingStmts = $stmts;
-
-        // The manager is fetched once per scope, right before the first rewritten call.
-        if ($waSource !== null && !$this->hasWaAssignment($stmts)) {
-            $insertIndex = $this->findFirstWaUsageIndex($stmts);
-
-            if ($insertIndex !== null) {
-                $assignment = new Expression(new Assign(new Variable(self::WA_VARIABLE), $waSource));
-                array_splice($this->pendingStmts, $insertIndex, 0, [$assignment]);
-            }
+        // The manager is fetched once per scope, right before the first statement using it.
+        if ($waSource !== null) {
+            $this->insertWaAssignment($stmts, $waSource, $definedVariables);
         }
+
+        $this->pendingStmts = $stmts;
 
         return true;
     }
@@ -264,25 +308,52 @@ CODE_SAMPLE,
             return null;
         }
 
-        $firstArg = $call->args[0] ?? null;
+        $args = $this->getPlainArgs($call);
 
-        if (!$firstArg instanceof Arg) {
+        if ($args === null || $args === []) {
             return null;
         }
 
+        $firstArg = $args[0];
+
         if ($isInline) {
+            // addScriptDeclaration($content, $type): the type becomes the `type` attribute.
+            if (\count($args) > 2) {
+                return null;
+            }
+
+            $newArgs = [$firstArg];
+
+            if (isset($args[1]) && !$this->isStringValue($args[1]->value, self::INLINE_DEFAULT_TYPES[$methodName])) {
+                $newArgs[] = new Arg(new Array_());
+                $newArgs[] = new Arg(new Array_([new ArrayItem($args[1]->value, new String_('type'))]));
+            }
+
             $waSource ??= $this->buildWaSource($call->var, $isFileScope);
 
             return new MethodCall(
                 new Variable(self::WA_VARIABLE),
                 self::INLINE_METHODS[$methodName],
-                [$firstArg]
+                $newArgs
             );
         }
 
         // A generated name from a dynamic path is not reliable.
         if (!$firstArg->value instanceof String_) {
             return null;
+        }
+
+        // addScript($url, $options, $attribs) maps onto registerAndUseScript($name, $url, $options, $attribs).
+        // Both arrays have the same meaning there; anything that is not an array (e.g. the
+        // Joomla 3 signature addScript($url, $type, $defer, $async)) is left alone.
+        if (\count($args) > 3) {
+            return null;
+        }
+
+        foreach (\array_slice($args, 1) as $arg) {
+            if (!$arg->value instanceof Array_ && !$this->getType($arg->value)->isArray()->yes()) {
+                return null;
+            }
         }
 
         $waSource ??= $this->buildWaSource($call->var, $isFileScope);
@@ -292,9 +363,34 @@ CODE_SAMPLE,
             self::REGISTER_METHODS[$methodName],
             [
                 new Arg(new String_($this->deriveAssetName($firstArg->value->value))),
-                $firstArg,
+                ...$args,
             ]
         );
+    }
+
+    /**
+     * Positional arguments of a call, or null when it uses named or unpacked arguments.
+     *
+     * @return Arg[]|null
+     */
+    private function getPlainArgs(MethodCall $call): ?array
+    {
+        $args = [];
+
+        foreach ($call->args as $arg) {
+            if (!$arg instanceof Arg || $arg->name !== null || $arg->unpack) {
+                return null;
+            }
+
+            $args[] = $arg;
+        }
+
+        return $args;
+    }
+
+    private function isStringValue(Expr $expr, string $value): bool
+    {
+        return $expr instanceof String_ && strtolower($expr->value) === $value;
     }
 
     /**
@@ -324,16 +420,17 @@ CODE_SAMPLE,
             return null;
         }
 
-        // Only the plain two-argument form is converted. The option arrays of HTMLHelper and of
-        // the WebAssetManager do not mean the same thing, so passing them through would be a
-        // guess.
+        // Only the plain two-argument form is converted. Unlike the Document options, the
+        // HTMLHelper options (`relative`, `pathOnly`, `detectBrowser`, ...) control path
+        // resolution and have no WebAssetManager counterpart, so passing them through would be
+        // a guess.
         if (\count($call->args) !== 2) {
             return null;
         }
 
         $fileArg = $call->args[1];
 
-        if (!$fileArg instanceof Arg || !$fileArg->value instanceof String_) {
+        if (!$fileArg instanceof Arg || $fileArg->name !== null || $fileArg->unpack || !$fileArg->value instanceof String_) {
             return null;
         }
 
@@ -478,6 +575,8 @@ CODE_SAMPLE,
     }
 
     /**
+     * Source of the manager when the call itself has no document receiver (HTMLHelper::_()).
+     *
      * @param string[] $documentVariables
      */
     private function buildWaSourceWithoutReceiver(array $documentVariables, bool $isFileScope): Expr
@@ -486,61 +585,319 @@ CODE_SAMPLE,
             return new MethodCall(new Variable($documentVariables[0]), 'getWebAssetManager');
         }
 
-        if ($isFileScope) {
+        // In a template's index.php (or error.php, component.php, ...) $this is the document.
+        if ($isFileScope && $this->isTemplateFile()) {
             return new MethodCall(new Variable('this'), 'getWebAssetManager');
         }
 
+        if ($this->currentMethod instanceof ClassMethod && !$this->currentMethod->isStatic() && $this->classHasGetDocument()) {
+            return new MethodCall(
+                new MethodCall(new Variable('this'), 'getDocument'),
+                'getWebAssetManager'
+            );
+        }
+
+        return $this->buildApplicationWaSource();
+    }
+
+    /**
+     * `\Joomla\CMS\Factory::getApplication()->getDocument()->getWebAssetManager()` works everywhere.
+     */
+    private function buildApplicationWaSource(): Expr
+    {
         return new MethodCall(
-            new MethodCall(new Variable('this'), 'getDocument'),
+            new MethodCall(
+                new StaticCall(new FullyQualified('Joomla\\CMS\\Factory'), 'getApplication'),
+                'getDocument'
+            ),
             'getWebAssetManager'
         );
     }
 
-    /**
-     * @param Stmt[] $stmts
-     */
-    private function hasWaAssignment(array $stmts): bool
+    private function isTemplateFile(): bool
     {
-        $hasAssignment = false;
+        $path = str_replace('\\', '/', $this->getFile()->getFilePath());
 
-        $this->traverseNodesWithCallable($stmts, static function (Node $node) use (&$hasAssignment): ?Node {
-            if (
-                $node instanceof Assign
-                && $node->var instanceof Variable
-                && $node->var->name === self::WA_VARIABLE
-            ) {
-                $hasAssignment = true;
+        if (preg_match('#(?:^|/)templates/[^/]+/(?:index|component|error|offline)\.php$#i', $path) === 1) {
+            return true;
+        }
+
+        // A template's index.php renders the document through <jdoc:include ... />.
+        $isTemplate = false;
+
+        $this->traverseNodesWithCallable($this->getFile()->getNewStmts(), static function (Node $node) use (&$isTemplate): ?Node {
+            if ($node instanceof InlineHTML && stripos($node->value, '<jdoc:include') !== false) {
+                $isTemplate = true;
             }
 
             return null;
         });
 
-        return $hasAssignment;
+        return $isTemplate;
+    }
+
+    private function classHasGetDocument(): bool
+    {
+        if (!$this->currentClass instanceof Class_) {
+            return false;
+        }
+
+        if ($this->currentClass->getMethod('getDocument') !== null) {
+            return true;
+        }
+
+        $className = $this->getName($this->currentClass);
+
+        if ($className === null || !$this->reflectionProvider->hasClass($className)) {
+            return false;
+        }
+
+        return $this->reflectionProvider->getClass($className)->hasMethod('getDocument');
     }
 
     /**
-     * Index of the first statement that uses `$wa`, i.e. where the assignment has to go.
-     *
-     * @param Stmt[] $stmts
+     * @return string[]
      */
-    private function findFirstWaUsageIndex(array $stmts): ?int
+    private function getParameterNames(ClassMethod $method): array
     {
-        foreach ($stmts as $index => $stmt) {
-            $usesWa = false;
+        $names = [];
 
-            $this->traverseNodesWithCallable($stmt, static function (Node $node) use (&$usesWa): ?Node {
-                if ($node instanceof Variable && $node->name === self::WA_VARIABLE) {
-                    $usesWa = true;
+        foreach ($method->params as $param) {
+            if ($param->var instanceof Variable && \is_string($param->var->name)) {
+                $names[] = $param->var->name;
+            }
+        }
+
+        return $names;
+    }
+
+    // -------------------------------------------------------------------------
+    // Inserting $wa
+    // -------------------------------------------------------------------------
+
+    /**
+     * Inserts `$wa = <source>;` into the innermost statement list that contains every use of
+     * `$wa`, right before the first statement using it. An assignment of `$wa` that precedes
+     * every use is reused. When the variables of the source are not defined at that point, the
+     * application document is used instead.
+     *
+     * @param Stmt[]   $stmts
+     * @param string[] $definedVariables
+     */
+    private function insertWaAssignment(array &$stmts, Expr $waSource, array $definedVariables): void
+    {
+        if (\in_array(self::WA_VARIABLE, $definedVariables, true)) {
+            return;
+        }
+
+        $usingIndexes = [];
+
+        foreach ($stmts as $index => $stmt) {
+            if ($this->usesWa($stmt)) {
+                $usingIndexes[] = $index;
+            }
+        }
+
+        if ($usingIndexes === []) {
+            return;
+        }
+
+        $first = $usingIndexes[0];
+
+        if ($this->isWaAssignment($stmts[$first])) {
+            return;
+        }
+
+        $definedVariables = [...$definedVariables, ...$this->collectAssignedVariables(\array_slice($stmts, 0, $first))];
+
+        // All uses sit in one nested statement list, e.g. the body of an if: go there.
+        if (\count($usingIndexes) === 1) {
+            $owner = $this->findSingleUsingStmtsOwner($stmts[$first]);
+
+            if ($owner !== null && \is_array($owner->stmts)) {
+                $this->insertWaAssignment(
+                    $owner->stmts,
+                    $waSource,
+                    [...$definedVariables, ...$this->collectOwnerVariables($owner)]
+                );
+
+                return;
+            }
+        }
+
+        if (array_diff($this->collectUsedVariables($waSource), $definedVariables) !== []) {
+            $waSource = $this->buildApplicationWaSource();
+        }
+
+        array_splice($stmts, $first, 0, [new Expression(new Assign(new Variable(self::WA_VARIABLE), $waSource))]);
+    }
+
+    /**
+     * The node owning the only nested statement list of $stmt that uses `$wa`, or null when
+     * `$wa` is used directly by $stmt or in more than one nested list.
+     */
+    private function findSingleUsingStmtsOwner(Stmt $stmt): ?Node
+    {
+        $owners = [];
+        $direct = false;
+
+        $this->collectUsingStmtsOwners($stmt, $owners, $direct);
+
+        if ($direct || \count($owners) !== 1) {
+            return null;
+        }
+
+        return $owners[0];
+    }
+
+    /**
+     * @param Node[] $owners
+     */
+    private function collectUsingStmtsOwners(Node $node, array &$owners, bool &$direct): void
+    {
+        foreach ($node->getSubNodeNames() as $name) {
+            $value = $node->{$name};
+
+            if ($name === 'stmts' && \is_array($value)) {
+                if ($this->usesWa($value)) {
+                    $owners[] = $node;
+                }
+
+                continue;
+            }
+
+            foreach (\is_array($value) ? $value : [$value] as $child) {
+                if (!$child instanceof Node) {
+                    continue;
+                }
+
+                if (
+                    $child instanceof ElseIf_ || $child instanceof Else_ || $child instanceof Catch_
+                    || $child instanceof Finally_ || $child instanceof Case_
+                ) {
+                    $this->collectUsingStmtsOwners($child, $owners, $direct);
+                } elseif ($this->usesWa($child)) {
+                    $direct = true;
+                }
+            }
+        }
+    }
+
+    /**
+     * Variables a statement list owner defines for its body: foreach variables, a caught
+     * exception, assignments in a condition.
+     *
+     * @return string[]
+     */
+    private function collectOwnerVariables(Node $owner): array
+    {
+        $names = [];
+
+        if ($owner instanceof Foreach_) {
+            $names = [...$this->collectUsedVariables($owner->valueVar)];
+
+            if ($owner->keyVar instanceof Expr) {
+                $names = [...$names, ...$this->collectUsedVariables($owner->keyVar)];
+            }
+        }
+
+        if ($owner instanceof Catch_ && $owner->var instanceof Variable && \is_string($owner->var->name)) {
+            $names[] = $owner->var->name;
+        }
+
+        foreach ($owner->getSubNodeNames() as $name) {
+            if ($owner->{$name} instanceof Expr) {
+                $names = [...$names, ...$this->collectAssignedVariables([$owner->{$name}])];
+            }
+        }
+
+        return $names;
+    }
+
+    /**
+     * Variables assigned by the given expression statements (only unconditional assignments).
+     *
+     * @param array<Stmt|Expr> $nodes
+     *
+     * @return string[]
+     */
+    private function collectAssignedVariables(array $nodes): array
+    {
+        $names = [];
+
+        foreach ($nodes as $node) {
+            if ($node instanceof Stmt && !$node instanceof Expression) {
+                continue;
+            }
+
+            $this->traverseNodesWithCallable($node, static function (Node $inner) use (&$names) {
+                if ($inner instanceof Class_ || $inner instanceof Node\FunctionLike) {
+                    return NodeVisitor::DONT_TRAVERSE_CHILDREN;
+                }
+
+                if (
+                    ($inner instanceof Assign || $inner instanceof AssignRef)
+                    && $inner->var instanceof Variable
+                    && \is_string($inner->var->name)
+                ) {
+                    $names[] = $inner->var->name;
                 }
 
                 return null;
             });
-
-            if ($usesWa) {
-                return $index;
-            }
         }
 
-        return null;
+        return $names;
+    }
+
+    /**
+     * Variables (other than $this) an expression reads.
+     *
+     * @return string[]
+     */
+    private function collectUsedVariables(Expr $expr): array
+    {
+        $names = [];
+
+        $this->traverseNodesWithCallable($expr, static function (Node $node) use (&$names): ?Node {
+            if ($node instanceof Variable && \is_string($node->name) && $node->name !== 'this') {
+                $names[] = $node->name;
+            }
+
+            return null;
+        });
+
+        return $names;
+    }
+
+    private function isWaAssignment(Stmt $stmt): bool
+    {
+        return $stmt instanceof Expression
+            && $stmt->expr instanceof Assign
+            && $stmt->expr->var instanceof Variable
+            && $stmt->expr->var->name === self::WA_VARIABLE;
+    }
+
+    /**
+     * @param Node|Node[] $nodes
+     */
+    private function usesWa(Node|array $nodes): bool
+    {
+        $usesWa = false;
+
+        $this->traverseNodesWithCallable($nodes, static function (Node $node) use (&$usesWa) {
+            // Nested classes and functions have their own scope.
+            if ($node instanceof Class_ || $node instanceof Node\FunctionLike) {
+                return NodeVisitor::DONT_TRAVERSE_CHILDREN;
+            }
+
+            if ($node instanceof Variable && $node->name === self::WA_VARIABLE) {
+                $usesWa = true;
+            }
+
+            return null;
+        });
+
+        return $usesWa;
     }
 }
