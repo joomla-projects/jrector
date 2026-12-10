@@ -94,11 +94,13 @@ final class RenamedClassHandlerService
         $tempName = trim(substr($tempName, \strlen($prefix)), '\\');
         $parts    = explode('\\', $tempName);
 
-        if (!\in_array($parts[0], ['Administrator', 'Site'])) {
+        $sides = ['Administrator' => 'admin', 'Site' => 'site', 'Api' => 'api'];
+
+        if (!isset($sides[$parts[0]])) {
             return;
         }
 
-        $side = $parts[0] === 'Site' ? 'site' : 'admin';
+        $side = $sides[$parts[0]];
 
         $this->map[$side][$legacyClass] = $namespacedClass;
     }
@@ -106,7 +108,7 @@ final class RenamedClassHandlerService
     /**
      * Return an old to new classname map for a specific application side
      *
-     * @param   string|null  $side  The application side: admin or site.
+     * @param   string|null  $side  The application side: admin, site or api.
      *
      * @return  array
      * @since   1.0.0
@@ -137,8 +139,8 @@ final class RenamedClassHandlerService
     }
 
     /**
-     * Reduces a decoded class map to the expected shape: two sides, each a map of legacy class
-     * name to namespaced class name.
+     * Reduces a decoded class map to the expected shape: the site and admin sides, plus the api side
+     * when it has entries, each a map of legacy class name to namespaced class name.
      *
      * Files written by the earlier array_merge_recursive() based save() hold an array of
      * identical strings instead of a single string for every entry. Those are repaired here
@@ -153,7 +155,7 @@ final class RenamedClassHandlerService
     {
         $normalised = [];
 
-        foreach (['site', 'admin'] as $side) {
+        foreach (['site', 'admin', 'api'] as $side) {
             $normalised[$side] = [];
 
             $entries = $map[$side] ?? [];
@@ -179,6 +181,11 @@ final class RenamedClassHandlerService
                     $normalised[$side][$legacyClass] = $first;
                 }
             }
+        }
+
+        // Only components with an API application have API classes; don't add an empty side otherwise.
+        if ($normalised['api'] === []) {
+            unset($normalised['api']);
         }
 
         return $normalised;
