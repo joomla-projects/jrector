@@ -28,7 +28,7 @@ class Calls
 {
     public function a(): string
     {
-        return $this->b() . $this->c() . $this->b() . \Acme\Example\Administrator\Service\Html\Other::foo() . JText::_('COM_EXAMPLE_FOO');
+        return $this->b() . $this->c() . $this->b() . \Acme\Example\Administrator\Service\Html\Other::foo() . \JText::_('COM_EXAMPLE_FOO');
     }
 
     public function b(): string

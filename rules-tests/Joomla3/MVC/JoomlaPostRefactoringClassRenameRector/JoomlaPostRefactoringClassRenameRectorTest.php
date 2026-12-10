@@ -11,6 +11,7 @@ declare(strict_types=1);
 
 namespace Joomla\Rector\Tests\Joomla3\MVC\JoomlaPostRefactoringClassRenameRector;
 
+use PHPUnit\Framework\Attributes\DataProvider;
 use PHPUnit\Framework\Attributes\RunTestsInSeparateProcesses;
 use Rector\Testing\PHPUnit\AbstractRectorTestCase;
 
@@ -39,9 +40,7 @@ final class JoomlaPostRefactoringClassRenameRectorTest extends AbstractRectorTes
         return self::yieldFilesFromDirectory(__DIR__ . '/Fixture');
     }
 
-    /**
-     * @dataProvider provideData()
-     */
+    #[DataProvider('provideData')]
     public function testRefactorNamespace(string $fixtureFilePath): void
     {
         $this->doTestFile($fixtureFilePath);

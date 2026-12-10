@@ -13,6 +13,7 @@ declare(strict_types=1);
 namespace Joomla\Rector\Tests\Set;
 
 use Joomla\Rector\Set\JoomlaSetList;
+use PHPUnit\Framework\Attributes\DataProvider;
 use PHPUnit\Framework\TestCase;
 use Rector\Config\RectorConfig;
 
@@ -35,17 +36,13 @@ final class JoomlaSetListTest extends TestCase
         }
     }
 
-    /**
-     * @dataProvider provideSets()
-     */
+    #[DataProvider('provideSets')]
     public function testSetFileExists(string $constantName, string $setFilePath): void
     {
         $this->assertFileExists($setFilePath, \sprintf('Set %s points to a missing file.', $constantName));
     }
 
-    /**
-     * @dataProvider provideSets()
-     */
+    #[DataProvider('provideSets')]
     public function testSetFileReturnsClosure(string $constantName, string $setFilePath): void
     {
         $closure = require $setFilePath;
@@ -59,9 +56,8 @@ final class JoomlaSetListTest extends TestCase
 
     /**
      * Loading a set must not fail, including the sets it imports (e.g. joomla-projects/typehints).
-     *
-     * @dataProvider provideSets()
      */
+    #[DataProvider('provideSets')]
     public function testSetFileLoads(string $constantName, string $setFilePath): void
     {
         $rectorConfig = new RectorConfig();
@@ -77,9 +73,8 @@ final class JoomlaSetListTest extends TestCase
     /**
      * Every Joomla rule class imported by a set file must actually exist. Without this the set
      * would only blow up at runtime, in the user's project.
-     *
-     * @dataProvider provideSets()
      */
+    #[DataProvider('provideSets')]
     public function testImportedRuleClassesExist(string $constantName, string $setFilePath): void
     {
         $source = (string) file_get_contents($setFilePath);

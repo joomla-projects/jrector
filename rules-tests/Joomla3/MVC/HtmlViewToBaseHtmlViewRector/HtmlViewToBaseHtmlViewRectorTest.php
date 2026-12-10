@@ -11,6 +11,7 @@ declare(strict_types=1);
 
 namespace Joomla\Rector\Tests\Joomla3\MVC\HtmlViewToBaseHtmlViewRector;
 
+use PHPUnit\Framework\Attributes\DataProvider;
 use Rector\Testing\PHPUnit\AbstractRectorTestCase;
 
 /**
@@ -31,9 +32,7 @@ final class HtmlViewToBaseHtmlViewRectorTest extends AbstractRectorTestCase
         return self::yieldFilesFromDirectory(__DIR__ . '/Fixture');
     }
 
-    /**
-     * @dataProvider provideData()
-     */
+    #[DataProvider('provideData')]
     public function testRefactor(string $filePath): void
     {
         $this->doTestFile($filePath);

@@ -11,6 +11,7 @@ declare(strict_types=1);
 
 namespace Joomla\Rector\Tests\Joomla3\MVC\LegacyMVCToJ4Rector;
 
+use PHPUnit\Framework\Attributes\DataProvider;
 use Rector\Testing\PHPUnit\AbstractRectorTestCase;
 
 /**
@@ -33,9 +34,7 @@ final class LegacyMVCToJ4RectorTest extends AbstractRectorTestCase
         return self::yieldFilesFromDirectory(__DIR__ . '/Fixture');
     }
 
-    /**
-     * @dataProvider provideData()
-     */
+    #[DataProvider('provideData')]
     public function testRefactorNamespace(string $fixtureFilePath): void
     {
         $this->doTestFile($fixtureFilePath);
