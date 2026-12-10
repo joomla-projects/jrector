@@ -144,7 +144,7 @@ Two further rules complete the structure. Both are optional and are added to the
 
 A Joomla 3 component ships `components/com_example/router.php` with a class such as `ExampleRouter extends JComponentRouterBase`. Joomla 4 and later expect `site/src/Service/Router.php` with the class `Router` in `<Namespace>\Site\Service` — verified against `components/com_content/src/Service/Router.php` of Joomla 6.1.2.
 
-The rule renames the class to `Router`, wraps the file in that namespace, and registers the move with the same `FileRenameCollectorService` the other MVC rules use. The router therefore appears in the very same `rename.php`; there is no second script to run.
+The rule renames the class to `Router`, wraps the file in that namespace, and registers the move with the same `FileRenameCollectorService` the other MVC rules use. The router therefore appears in the very same `rename.php`; there is no second script to run. Global class names in the file are fully qualified (`\JComponentRouterBase`, `\Exception`) so they still resolve inside the namespace, and a `declare(strict_types=1);` stays in front of it. The other rules that namespace a global file (the MVC rules above, `LegacyModuleToJ6Rector` and `PluginServiceProviderRector`) do the same.
 
 ```php
 $rectorConfig->ruleWithConfiguration(ComponentRouterNamespaceRector::class, $joomlaNamespaceMaps);

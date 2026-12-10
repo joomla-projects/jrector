@@ -12,9 +12,9 @@ declare(strict_types=1);
 namespace Joomla\Rector\Joomla3\MVC;
 
 use Joomla\Rector\Joomla3\MVC\Config\JoomlaLegacyPrefixToNamespace;
+use Joomla\Rector\NodeManipulator\NamespaceWrapper;
 use PhpParser\Node;
 use PhpParser\Node\Identifier;
-use PhpParser\Node\Name;
 use PhpParser\Node\Stmt\Class_;
 use PhpParser\Node\Stmt\Namespace_;
 use Rector\Contract\Rector\ConfigurableRectorInterface;
@@ -90,7 +90,7 @@ CODE_SAMPLE,
 // File: com_example/site/src/Service/Router.php (moved by rename.php)
 namespace Acme\Example\Site\Service;
 
-class Router extends JComponentRouterBase
+class Router extends \JComponentRouterBase
 {
 }
 CODE_SAMPLE,
@@ -153,9 +153,7 @@ CODE_SAMPLE,
 
         $class->name = new Identifier('Router');
 
-        $node->stmts = [
-            new Namespace_(new Name(trim($namespacePrefix, '\\') . '\\Site\\Service'), $node->stmts),
-        ];
+        $node->stmts = NamespaceWrapper::wrap($node->stmts, trim($namespacePrefix, '\\') . '\\Site\\Service');
 
         return $node;
     }

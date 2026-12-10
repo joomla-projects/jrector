@@ -16,9 +16,9 @@ use Joomla\Rector\Extension\ExtensionTemplateFactory;
 use Joomla\Rector\FileSystem\AddedFileCollectorService;
 use Joomla\Rector\FileSystem\AddedFileWithContent;
 use Joomla\Rector\Joomla3\MVC\FileRenameCollectorService;
+use Joomla\Rector\NodeManipulator\NamespaceWrapper;
 use PhpParser\Node;
 use PhpParser\Node\Identifier;
-use PhpParser\Node\Name;
 use PhpParser\Node\Stmt\Class_;
 use PhpParser\Node\Stmt\Namespace_;
 use Rector\Contract\Rector\ConfigurableRectorInterface;
@@ -215,7 +215,7 @@ CODE_SAMPLE,
     {
         $class->name = new Identifier($className);
 
-        $fileNode->stmts = [new Namespace_(new Name($namespace), $fileNode->stmts)];
+        $fileNode->stmts = NamespaceWrapper::wrap($fileNode->stmts, $namespace);
 
         return $fileNode;
     }

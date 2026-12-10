@@ -12,6 +12,7 @@ declare (strict_types=1);
 namespace Joomla\Rector\Joomla3\MVC;
 
 use Joomla\Rector\Joomla3\MVC\Config\JoomlaLegacyPrefixToNamespace;
+use Joomla\Rector\NodeManipulator\NamespaceWrapper;
 use PhpParser\Node;
 use PhpParser\Node\Identifier;
 use PhpParser\Node\Name;
@@ -129,6 +130,11 @@ CODE_SAMPLE
         $this->newNamespace = null;
 
         if ($node instanceof FileNode) {
+            // An already namespaced file is refactored through its Namespace_ node instead.
+            if (NamespaceWrapper::hasNamespace($node->stmts)) {
+                return null;
+            }
+
             $changedStmts = $this->refactorStmts($node->stmts, true);
 
             if ($changedStmts === null) {
@@ -139,8 +145,10 @@ CODE_SAMPLE
 
             // Add a new namespace?
             if ($this->newNamespace !== null) {
-                return new Namespace_(new Name($this->newNamespace), $changedStmts);
+                $node->stmts = NamespaceWrapper::wrap($changedStmts, $this->newNamespace);
             }
+
+            return $node;
         }
 
         if ($node instanceof Namespace_) {
