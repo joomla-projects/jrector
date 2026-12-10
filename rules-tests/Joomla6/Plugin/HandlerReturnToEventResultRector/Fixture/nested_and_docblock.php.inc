@@ -22,6 +22,7 @@ class PlgContentNested extends CMSPlugin
             }
         }
 
+        // check() has no return type, so the value may be null and is only added when it is not.
         return $this->check($event->getContext());
     }
 
@@ -57,8 +58,11 @@ class PlgContentNested extends CMSPlugin
                 return;
             }
         }
-
-        $event->addResult($this->check($event->getContext()));
+        // check() has no return type, so the value may be null and is only added when it is not.
+        $eventResult = $this->check($event->getContext());
+        if ($eventResult !== null) {
+            $event->addResult($eventResult);
+        }
     }
 
     private function check(string $context)

@@ -14,5 +14,10 @@ use Joomla\Rector\Joomla6\Plugin\HandlerReturnToEventResultRector;
 use Rector\Config\RectorConfig;
 
 return static function (RectorConfig $rectorConfig): void {
-    $rectorConfig->rule(HandlerReturnToEventResultRector::class);
+    $rectorConfig->ruleWithConfiguration(HandlerReturnToEventResultRector::class, [
+        HandlerReturnToEventResultRector::EVENT_ARGUMENT_MAP => [
+            'Acme\Component\Shop\Event\OrderEvent'  => ['order' => ['subject'], 'resultAware' => true],
+            'Acme\Component\Shop\Event\NotifyEvent' => ['order' => ['subject']],
+        ],
+    ]);
 };

@@ -16,17 +16,37 @@ use Joomla\Rector\Joomla6\Event\JoomlaEventMap;
 use PhpParser\Comment\Doc;
 use PhpParser\Node;
 use PhpParser\Node\Arg;
+use PhpParser\Node\ClosureUse;
+use PhpParser\Node\Expr;
+use PhpParser\Node\Expr\Array_;
 use PhpParser\Node\Expr\ArrayItem;
+use PhpParser\Node\Expr\Assign;
+use PhpParser\Node\Expr\AssignOp;
+use PhpParser\Node\Expr\AssignRef;
+use PhpParser\Node\Expr\BinaryOp\NotIdentical;
+use PhpParser\Node\Expr\ConstFetch;
+use PhpParser\Node\Expr\List_;
 use PhpParser\Node\Expr\MethodCall;
+use PhpParser\Node\Expr\PostDec;
+use PhpParser\Node\Expr\PostInc;
+use PhpParser\Node\Expr\PreDec;
+use PhpParser\Node\Expr\PreInc;
 use PhpParser\Node\Expr\Variable;
 use PhpParser\Node\FunctionLike;
 use PhpParser\Node\Identifier;
 use PhpParser\Node\Name;
 use PhpParser\Node\Scalar\String_;
+use PhpParser\Node\StaticVar;
+use PhpParser\Node\Stmt\Catch_;
 use PhpParser\Node\Stmt\Class_;
 use PhpParser\Node\Stmt\ClassMethod;
 use PhpParser\Node\Stmt\Expression;
+use PhpParser\Node\Stmt\Foreach_;
+use PhpParser\Node\Stmt\Global_;
+use PhpParser\Node\Stmt\If_;
 use PhpParser\Node\Stmt\Return_;
+use PhpParser\Node\Stmt\Static_;
+use PhpParser\Node\Stmt\Unset_;
 use PhpParser\NodeVisitor;
 use PHPStan\Reflection\ReflectionProvider;
 use Rector\Contract\Rector\ConfigurableRectorInterface;
@@ -48,6 +68,11 @@ use Symplify\RuleDocGenerator\ValueObject\RuleDefinition;
  * Because `addResult()` only exists on events implementing `ResultAwareInterface`, the rule
  * only converts handlers whose event class is marked result aware in the generated event map.
  * Rewriting any other handler would produce a call to a method that does not exist.
+ *
+ * The legacy listener in CMSPlugin ignored a `null` return value, while `addResult(null)` throws
+ * on most result typed events. A literal `return null;` therefore becomes a plain `return;`, and
+ * a value that may be null is only added when it is not null. Handlers that write to their event
+ * variable are skipped, because the event object is no longer reliably reachable under that name.
  *
  * @since  1.0.0
  * @see    \Joomla\Rector\Tests\Joomla6\Plugin\HandlerReturnToEventResultRector\HandlerReturnToEventResultRectorTest
@@ -87,11 +112,11 @@ final class HandlerReturnToEventResultRector extends AbstractRector implements C
             [
                 new CodeSample(
                     <<<'CODE_SAMPLE'
-public function onUserAuthenticate(AuthenticationEvent $event)
+public function onContentBeforeSave(BeforeSaveEvent $event)
 {
-    $credentials = $event->getCredentials();
+    $item = $event->getItem();
 
-    if (!$this->check($credentials)) {
+    if (!$this->check($item)) {
         return false;
     }
 
@@ -99,11 +124,11 @@ public function onUserAuthenticate(AuthenticationEvent $event)
 }
 CODE_SAMPLE,
                     <<<'CODE_SAMPLE'
-public function onUserAuthenticate(AuthenticationEvent $event): void
+public function onContentBeforeSave(BeforeSaveEvent $event): void
 {
-    $credentials = $event->getCredentials();
+    $item = $event->getItem();
 
-    if (!$this->check($credentials)) {
+    if (!$this->check($item)) {
         $event->addResult(false);
 
         return;
@@ -176,12 +201,19 @@ CODE_SAMPLE
             return false;
         }
 
-        $lastStatement = $method->stmts === [] ? null : $method->stmts[\count($method->stmts) - 1];
-        $hasChanged    = false;
+        // Once the event variable is overwritten, `$event->addResult()` would no longer target
+        // the event object — skip rather than generate a call on the wrong value.
+        if ($this->isVariableWritten($method, $eventVariableName)) {
+            return false;
+        }
+
+        $lastStatement      = $method->stmts === [] ? null : $method->stmts[\count($method->stmts) - 1];
+        $hasChanged         = false;
+        $resultVariableName = null;
 
         $this->traverseNodesWithCallable(
             $method,
-            function (Node $subNode) use ($method, $eventVariableName, $lastStatement, &$hasChanged) {
+            function (Node $subNode) use ($method, $eventVariableName, $lastStatement, &$hasChanged, &$resultVariableName) {
                 // A return inside a closure belongs to that closure, not to the handler.
                 if ($subNode instanceof FunctionLike && $subNode !== $method) {
                     return NodeVisitor::DONT_TRAVERSE_CHILDREN;
@@ -192,23 +224,35 @@ CODE_SAMPLE
                 }
 
                 $hasChanged = true;
+                $isTrailing = $subNode === $lastStatement;
 
-                $addResult = new Expression(
-                    new MethodCall(
-                        new Variable($eventVariableName),
-                        'addResult',
-                        [new Arg($subNode->expr)]
-                    )
-                );
+                // The legacy listener ignored a null result, and addResult(null) throws on most
+                // result typed events, so a literal null just ends the handler.
+                if ($subNode->expr instanceof ConstFetch && $this->isName($subNode->expr, 'null')) {
+                    if ($isTrailing && $subNode->getComments() === []) {
+                        return NodeVisitor::REMOVE_NODE;
+                    }
 
-                $addResult->setAttribute('comments', $subNode->getComments());
+                    $subNode->expr = null;
 
-                // A trailing return needs no replacement statement — the method just ends.
-                if ($subNode === $lastStatement) {
-                    return [$addResult];
+                    return $subNode;
                 }
 
-                return [$addResult, new Return_()];
+                $statements = $this->createAddResultStatements(
+                    $method,
+                    $eventVariableName,
+                    $subNode->expr,
+                    $resultVariableName
+                );
+
+                $statements[0]->setAttribute('comments', $subNode->getComments());
+
+                // A trailing return needs no replacement statement — the method just ends.
+                if (!$isTrailing) {
+                    $statements[] = new Return_();
+                }
+
+                return $statements;
             }
         );
 
@@ -254,6 +298,145 @@ CODE_SAMPLE
         }
 
         return null;
+    }
+
+    /**
+     * Builds the statements that add a returned value to the event result.
+     *
+     * A value that may be null is only added when it is not null, mirroring the legacy listener
+     * in CMSPlugin. Anything but a plain variable is stored in a temporary variable first, so it
+     * is evaluated exactly once.
+     *
+     * @return non-empty-list<\PhpParser\Node\Stmt>
+     */
+    private function createAddResultStatements(
+        ClassMethod $method,
+        string $eventVariableName,
+        Expr $expr,
+        ?string &$resultVariableName
+    ): array {
+        if ($this->getType($expr)->isNull()->no()) {
+            return [$this->createAddResultCall($eventVariableName, $expr)];
+        }
+
+        $statements = [];
+
+        if ($expr instanceof Variable && \is_string($expr->name)) {
+            $valueVariableName = $expr->name;
+        } else {
+            $resultVariableName ??= $this->resolveFreeVariableName($method, 'eventResult');
+            $valueVariableName = $resultVariableName;
+            $statements[]      = new Expression(new Assign(new Variable($valueVariableName), $expr));
+        }
+
+        $statements[] = new If_(
+            new NotIdentical(new Variable($valueVariableName), new ConstFetch(new Name('null'))),
+            ['stmts' => [$this->createAddResultCall($eventVariableName, new Variable($valueVariableName))]]
+        );
+
+        return $statements;
+    }
+
+    private function createAddResultCall(string $eventVariableName, Expr $expr): Expression
+    {
+        return new Expression(
+            new MethodCall(
+                new Variable($eventVariableName),
+                'addResult',
+                [new Arg($expr)]
+            )
+        );
+    }
+
+    /**
+     * Returns `$baseName`, or `$baseName2`, `$baseName3`, … when the name is already used in the method.
+     */
+    private function resolveFreeVariableName(ClassMethod $method, string $baseName): string
+    {
+        $usedNames = [];
+
+        $this->traverseNodesWithCallable($method, static function (Node $node) use (&$usedNames): ?Node {
+            if ($node instanceof Variable && \is_string($node->name)) {
+                $usedNames[$node->name] = true;
+            }
+
+            return null;
+        });
+
+        $candidate = $baseName;
+        $suffix    = 2;
+
+        while (isset($usedNames[$candidate])) {
+            $candidate = $baseName . $suffix++;
+        }
+
+        return $candidate;
+    }
+
+    /**
+     * Whether the variable is written to anywhere in the method body, including nested closures.
+     */
+    private function isVariableWritten(ClassMethod $method, string $variableName): bool
+    {
+        $isWritten = false;
+
+        $this->traverseNodesWithCallable((array) $method->stmts, function (Node $node) use ($variableName, &$isWritten): ?Node {
+            $targets = [];
+
+            if ($node instanceof Assign || $node instanceof AssignRef || $node instanceof AssignOp) {
+                $targets[] = $node->var;
+            } elseif ($node instanceof PreInc || $node instanceof PreDec || $node instanceof PostInc || $node instanceof PostDec) {
+                $targets[] = $node->var;
+            } elseif ($node instanceof Foreach_) {
+                $targets[] = $node->keyVar;
+                $targets[] = $node->valueVar;
+            } elseif ($node instanceof Unset_ || $node instanceof Global_ || $node instanceof Static_) {
+                $targets = $node->vars;
+            } elseif ($node instanceof Catch_) {
+                $targets[] = $node->var;
+            } elseif ($node instanceof ClosureUse && $node->byRef) {
+                $targets[] = $node->var;
+            }
+
+            // A by-reference assignment source may be rebound later as well.
+            if ($node instanceof AssignRef) {
+                $targets[] = $node->expr;
+            }
+
+            foreach ($targets as $target) {
+                if ($target instanceof StaticVar) {
+                    $target = $target->var;
+                }
+
+                if ($target instanceof Node && $this->targetsVariable($target, $variableName)) {
+                    $isWritten = true;
+                }
+            }
+
+            return null;
+        });
+
+        return $isWritten;
+    }
+
+    /**
+     * Whether a write target is the variable itself or destructures into it.
+     */
+    private function targetsVariable(Node $target, string $variableName): bool
+    {
+        if ($target instanceof Variable) {
+            return $target->name === $variableName;
+        }
+
+        if ($target instanceof List_ || $target instanceof Array_) {
+            foreach ($target->items as $item) {
+                if ($item instanceof ArrayItem && $this->targetsVariable($item->value, $variableName)) {
+                    return true;
+                }
+            }
+        }
+
+        return false;
     }
 
     private function alreadyUsesEventResult(ClassMethod $method, string $eventVariableName): bool
