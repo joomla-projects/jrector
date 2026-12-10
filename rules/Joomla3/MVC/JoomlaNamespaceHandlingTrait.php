@@ -247,26 +247,78 @@ trait JoomlaNamespaceHandlingTrait
             return $legacyClassName;
         }
 
-        // The full path to the current file, normalised as a UNIX path
-        $fullPath = str_replace('\\', '/', $this->getFile()->getFilePath());
-        // Explode the path to an array
-        $pathBits = explode('/', $fullPath);
-        // This is the filename
-        $filename = array_pop($pathBits);
-        /**
-         * Strip the 'view.' prefix and '.php' suffix from the filename, add 'View' to it. This changes a filename
-         * view.html.php into the HtmlView classname.
-         */
-        $leafClassName = ucfirst(strtolower(str_replace(['view.', '.php'], ['', ''], $filename))) . 'View';
+        $viewName      = ucfirst(strtolower(substr($legacyClassName, \strlen($fullLegacyPrefix))));
+        $leafClassName = $this->divineViewLeafClassName($viewName);
 
         // FooViewBar => Bar\HtmlView
-        $bareName = ucfirst(strtolower(substr($legacyClassName, \strlen($fullLegacyPrefix)))) . '\\' . $leafClassName;
+        $bareName = $viewName . '\\' . $leafClassName;
         $fqn      = trim($newNamespace, '\\')
             . '\\' . $applicationSide
             . '\\View'
             . '\\' . $bareName;
 
         return $fqn;
+    }
+
+    /**
+     * Work out the Joomla 4 leaf class name (HtmlView, JsonView, …) of a legacy Joomla 3 view class.
+     *
+     * Joomla 3 view class names do not encode the view format: ExampleViewBar is declared in
+     * views/bar/view.html.php as well as in views/bar/view.json.php. The format is only known from the file
+     * which declares the class.
+     *
+     * - If the current file is that declaring file (views/bar/view.<format>.php) its format is used.
+     * - Otherwise, e.g. a controller referencing the view class, the declaring file is looked up in the
+     *   views/bar folder of the current application side. If exactly one view.<format>.php file exists there,
+     *   its format is used.
+     * - In every other case (no declaring file found, or several formats incl. view.html.php) it defaults to
+     *   HtmlView. The name of the current file is never used for a view class declared elsewhere.
+     *
+     * @param   string  $viewName  The view name, e.g. Bar for ExampleViewBar
+     *
+     * @return  string  The leaf class name, e.g. HtmlView
+     * @since   1.0.0
+     */
+    protected function divineViewLeafClassName(string $viewName): string
+    {
+        $viewFilePattern = '/^view\.([a-z0-9_]+)\.php$/i';
+
+        // The full path to the current file, normalised as a UNIX path
+        $fullPath = str_replace('\\', '/', $this->getFile()->getFilePath());
+        $pathBits = explode('/', $fullPath);
+        $filename = array_pop($pathBits);
+        $folder   = array_pop($pathBits) ?? '';
+
+        // Is the current file the view.<format>.php file declaring this very view class?
+        if (strtolower($folder) === strtolower($viewName) && preg_match($viewFilePattern, $filename, $matches)) {
+            return ucfirst(strtolower($matches[1])) . 'View';
+        }
+
+        // Look for the declaring file(s) in the views folder of the current application side.
+        $formats  = [];
+        $sideRoot = $this->divineExtensionRootFolder();
+        $viewsDir = $sideRoot === null ? null : $sideRoot . '/views';
+
+        if ($viewsDir !== null && is_dir($viewsDir)) {
+            foreach (scandir($viewsDir) ?: [] as $viewFolder) {
+                if (strtolower($viewFolder) !== strtolower($viewName) || !is_dir($viewsDir . '/' . $viewFolder)) {
+                    continue;
+                }
+
+                foreach (scandir($viewsDir . '/' . $viewFolder) ?: [] as $viewFile) {
+                    if (preg_match($viewFilePattern, $viewFile, $matches)) {
+                        $formats[] = strtolower($matches[1]);
+                    }
+                }
+            }
+        }
+
+        if (\count($formats) === 1) {
+            return ucfirst($formats[0]) . 'View';
+        }
+
+        // Default: the HTML view
+        return 'HtmlView';
     }
 
     /**
