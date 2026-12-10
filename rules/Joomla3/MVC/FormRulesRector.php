@@ -27,6 +27,7 @@ use Symplify\RuleDocGenerator\ValueObject\RuleDefinition;
 final class FormRulesRector extends LegacyMVCToJ4Rector implements ConfigurableRectorInterface
 {
     use JoomlaNamespaceHandlingTrait;
+    use LegacyFormClassTrait;
 
     /**
      * Get the rule definition.
@@ -81,37 +82,6 @@ CODE_SAMPLE
      */
     protected function processNameOrIdentifier($node, bool $isNewFile = false): ?Node
     {
-        // no name → skip
-        if ($node->toString() === '') {
-            return null;
-        }
-
-        $nodeName = $this->getName($node);
-
-        if ($nodeName === null) {
-            return null;
-        }
-
-        // The class name must begin with a form of "JFormRule".
-        if (!str_starts_with($nodeName, 'JFormRule')) {
-            return null;
-        }
-
-        foreach ($this->legacyPrefixesToNamespaces as $legacyPrefixToNamespace) {
-            $prefix          = substr($nodeName, 0, 5);
-            $excludedClasses = $legacyPrefixToNamespace->getExcludedClasses();
-
-            if ($excludedClasses !== [] && \in_array($nodeName, $excludedClasses, true)) {
-                return null;
-            }
-
-            if ($node instanceof Name) {
-                return $this->processName($node, $prefix, $legacyPrefixToNamespace->getNewNamespace(), $isNewFile);
-            }
-
-            return $this->processIdentifier($node, $prefix, $legacyPrefixToNamespace->getNewNamespace(), $isNewFile);
-        }
-
-        return null;
+        return $this->processLegacyFormClass($node, $isNewFile, 'JFormRule', 'rules');
     }
 }
