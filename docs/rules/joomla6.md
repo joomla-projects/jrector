@@ -518,7 +518,11 @@ Converts a legacy plugin handler with individual parameters to the event object 
 
 The method body is left untouched. The original parameter names are restored as local variables at the top of the method, so the diff stays reviewable and the rule stays small.
 
-The event class is resolved from the method name — or from `getSubscribedEvents()` when the method name differs — through the generated event name map, which is `CoreEventAware::$eventNameToConcreteClass` from the Joomla core (all 153 event names of Joomla 6.1.1).
+The event class is resolved from the method name — or from `getSubscribedEvents()` when the method name differs — through the generated event name map, which is `CoreEventAware::$eventNameToConcreteClass` from the Joomla core (all 153 event names of Joomla 6.1.1). Both subscription forms are read: `'onEvent' => 'method'` and `'onEvent' => ['method', $priority]`.
+
+A method subscribed to several events is typed with the common class of their event classes (for example `Model\SaveEvent` for `onContentBeforeSave` and `onContentAfterSave`), and only when that class has a known argument list matching the converted parameters. Finding the common class needs the Joomla classes to be autoloadable for Rector; otherwise such a handler is skipped.
+
+The event parameter is named `$event`. When the method already uses a variable of that name (or has a legacy parameter called `$event`), `$eventObject` — or `$eventObject2`, … — is used instead.
 
 ### Before / After
 
@@ -565,13 +569,14 @@ The event class is written fully qualified. Enable Rector's `importNames()` — 
 - Classes that do not extend `CMSPlugin`.
 - The method body, apart from the inserted assignments.
 - Handlers with more parameters than the event has known arguments. Fewer parameters are fine — a prefix of the argument list is converted.
-- **Reference parameters that are reassigned in the body.** `&$article` followed by `$article = 'x';` writes the value back to the caller, and a getter cannot do that. Such handlers are skipped entirely. Note this is stricter than only skipping scalars: assigning a whole new object to a reference parameter loses the write-back just the same.
+- Methods subscribed to several events whose event classes have no common class with a matching argument list, or to an event that cannot be resolved.
+- **Reference parameters that are written to in the body.** `&$article` followed by `$article = 'x';`, `$article .= 'x';`, `$article++`, `[$article] = …`, `foreach (… as $article)`, `unset($article)`, a closure importing `&$article`, or passing `$article` to a by-reference parameter (resolvable functions and methods only) shows that the handler meant to hand a new value back to the caller. Under Joomla 3 that worked. For the events this rule converts, Joomla 5 and 6 rebuild the event arguments in the concrete event class (`ReshapeArgumentsAware::reshapeArguments()`), which drops any references, before the legacy listener (`CMSPlugin::registerLegacyListener()`) passes them to the handler — so the new value already no longer reaches the caller. A getter cannot express the intent either, so such handlers are skipped for manual conversion. Writes inside closures (other than by-reference imports) and arrow functions do not count, and changing a property (`$article->text = …`) is fine, because the object is shared.
 - The return type, when the handler still returns a value — that is the job of `HandlerReturnToEventResultRector`.
 
 ### Manual follow-up
 
 - Handlers with a return value additionally need `HandlerReturnToEventResultRector`.
-- Skipped handlers with reassigned reference parameters have to be converted by hand, to `$event->setArgument(...)` or the matching setter of the event class.
+- Skipped handlers with written reference parameters have to be converted by hand, to `$event->setArgument(...)` or the matching setter of the event class.
 - The rule assumes the plugin implements `SubscriberInterface`; `PluginSubscriberInterfaceRector` (Joomla 5) adds it.
 
 ### Recommended order
