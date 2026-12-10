@@ -746,11 +746,31 @@ The rule applies to any class that implements `\Joomla\CMS\Document\DocumentAwar
 
 For each qualifying method:
 
-1. `$toolbar = $this->getDocument()->getToolbar()` is inserted once, immediately before the first `ToolbarHelper` call in the method body.
-2. All `ToolbarHelper::<method>(args...)` calls are replaced with `$toolbar-><method>(args...)`.
-3. If `$toolbar` is already assigned in the method, step 1 is skipped (no duplicate assignment).
+1. `$toolbar = $this->getDocument()->getToolbar()` is inserted once, immediately before the first converted `ToolbarHelper` call in the method body.
+2. Each convertible `ToolbarHelper::<method>(args...)` call is replaced with the equivalent `Toolbar` call (see the mapping below).
+3. If `$toolbar` is already assigned by a statement *before* the first converted call, step 1 is skipped (no duplicate assignment). An assignment that only appears later does not count.
 
-`ToolbarHelper::title()` is excluded from the replacement — it does not have a direct instance equivalent.
+Many `ToolbarHelper` methods have no method of the same name on `Toolbar` (e.g. `editList()`, `deleteList()`), and the `Toolbar` methods require a `$task` argument, so every method is mapped explicitly, mirroring what the static helper does internally (Joomla 5.4 / 6.x):
+
+| `ToolbarHelper::` | `$toolbar->` |
+|---|---|
+| `addNew($task = 'add', $alt, $check)` | `addNew($task, $alt)` (+ `->listCheck($check)` if passed) |
+| `publish()`, `unpublish()` | same method, default task made explicit (+ `->listCheck($check)` if passed) |
+| `publishList()`, `unpublishList()`, `archiveList()`, `unarchiveList()` | `publish()`, `unpublish()`, `archive()`, `unarchive()` `->listCheck(true)` |
+| `editList()`, `editHtml()`, `editCss()`, `makeDefault()`, `assign()` | `edit()`, `editHtml()`, `editCss()`, `makeDefault()`, `assign()` `->listCheck(true)` |
+| `trash($task = 'remove', $alt, $check = true)` | `trash($task, $alt)->listCheck($check)` |
+| `checkin($task = 'checkin', $alt, $check)` | `checkin($task, $alt)` (+ `->listCheck($check)` if passed) |
+| `apply()`, `save()`, `save2new()`, `save2copy()` | same method, default task made explicit |
+| `cancel($task = 'cancel', $alt = 'JTOOLBAR_CANCEL')` | `cancel($task, $alt)` |
+| `deleteList('', $task = 'remove', $alt)` | `standardButton('delete', $alt, $task)->listCheck(true)` (no confirm dialog, as before) |
+| `deleteList('MSG', $task, $alt)` | `delete($task, $alt)->message('MSG')->listCheck(true)` |
+| `custom($task, 'icon.png', $iconOver, $alt, $list = true, $formId)` | `standardButton('icon', $alt, $task)->listCheck($list)` (+ `->form($formId)`) |
+| `divider()`, `inlinehelp()`, `help('ref', ...)` | same method |
+| `link($url, $text)` | `link($text, $url)` |
+| `media_manager($dir, $alt)` | `mediaManager($dir, $alt)` |
+| `preferences($component, $height, $width, $alt, $path)` | `preferences($component, $alt, $path)` |
+
+Calls are left untouched when no faithful equivalent exists: `title()`, `spacer()`, `back()`, `preview()`, `jooa11y()`, `versions()`, `saveGroup()`, `modal()`, `link()` with a custom `$name`, `help()` without a non-empty literal `$ref`, `deleteList()` with a non-literal message, `custom()` with a non-literal icon, and any call using named or unpacked arguments.
 
 Both the short name (`ToolbarHelper`) and the fully-qualified name (`\Joomla\CMS\Toolbar\ToolbarHelper`) are recognised.
 
@@ -783,8 +803,8 @@ class ExampleView implements DocumentAwareInterface
     {
         $toolbar = $this->getDocument()->getToolbar();
         $toolbar->addNew('article.add');
-        $toolbar->editList('article.edit');
-        $toolbar->deleteList('', 'article.delete');
+        $toolbar->edit('article.edit')->listCheck(true);
+        $toolbar->standardButton('delete', 'JTOOLBAR_DELETE', 'article.delete')->listCheck(true);
     }
 }
 ```
@@ -810,7 +830,7 @@ public function addToolbar(): void
 }
 ```
 
-When `$toolbar` is already assigned in the method, only the calls are replaced:
+When `$toolbar` is already assigned before the first converted call, only the calls are replaced:
 
 ```php
 // Before
@@ -832,7 +852,7 @@ public function addToolbar(): void
 
 ### What is NOT changed
 
-- `ToolbarHelper::title()` — excluded from the replacement.
+- `ToolbarHelper::title()` and the other unmappable calls listed above — left as static calls.
 - Classes that do not implement `DocumentAwareInterface` (directly or indirectly) are skipped entirely.
 
 ### Configuration

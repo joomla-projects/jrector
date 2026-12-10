@@ -1,7 +1,7 @@
 <?php
 
 // Class does not implement DocumentAwareInterface — nothing should change.
-class ExampleView
+class ExampleViewWithoutInterface
 {
     public function addToolbar(): void
     {
