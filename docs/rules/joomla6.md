@@ -1311,7 +1311,10 @@ The rule
 
 - namespaces the plugin class as `<Vendor>\Plugin\<Group>\<Name>\Extension\<Name>` and shortens its name,
 - registers the move of the class file to `src/Extension/<Name>.php`,
+- rebases paths relative to the entry file onto the plugin root, since the file moves two levels deeper: `__DIR__` and `dirname(__FILE__)` become `dirname(__DIR__, 2)`, `dirname(__DIR__, n)` becomes `dirname(__DIR__, n + 2)`, and in constant expressions `__DIR__ . '/path'` becomes `__DIR__ . '/../../path'`,
 - creates `services/provider.php`.
+
+The plugin class is the class that extends `CMSPlugin` (or `JPlugin`), directly or through a parent class. If there are several or none can be resolved, the class named `Plg<Group><Element>` is taken, as that is the class Joomla instantiates; without such a class the file is skipped.
 
 The provider template is derived from `plugins/content/joomla/services/provider.php` of Joomla 6.1.2, including the `$container->lazy()` form that Joomla 6 uses.
 
@@ -1340,6 +1343,7 @@ plus a generated `plugins/content/example/services/provider.php`.
 - Plugins that already have a `services/provider.php`.
 - Plugin classes that are already namespaced.
 - Any PHP file in the plugin folder other than the entry file `<element>.php`.
+- A bare `__FILE__` (it points to the moved class file afterwards) and `__DIR__` in constant expressions other than `__DIR__ . '/path'`.
 - The bodies of the handler methods.
 - Language files and `tmpl/` overrides.
 - The manifest — that needs `<namespace path="src">` and the `services` / `src` folders in `<files>` by hand.
