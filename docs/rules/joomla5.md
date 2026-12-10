@@ -281,7 +281,9 @@ return static function (RectorConfig $rectorConfig): void {
 
 **Class:** `Joomla\Rector\Joomla5\HtmlViewGetToModelGetRector`
 
-Replaces `$this->get('Foo')` calls inside Joomla `HtmlView` classes with the equivalent direct model getter `$model->getFoo()`. If the method does not already have a `$model` variable, the rule prepends `$model = $this->getModel()` once at the top of the method.
+Replaces `$this->get('Foo')` calls inside Joomla `HtmlView` classes with the equivalent direct model getter `$model->getFoo()`. If the method does not already have an unconditional top-level `$model = $this->getModel()` statement, the rule prepends `$model = $this->getModel()` once at the top of the method.
+
+`$model` is only reused when every assignment to it in the method is `$this->getModel()` without arguments (the view's default model). If `$model` is a method parameter, holds a named model (`$this->getModel('Category')`) or is written in any other way, the rule uses a fresh variable (`$defaultModel`) instead. Only keys that form a valid method name are converted (`$this->get('list.limit')` is left untouched), and the two-argument form `$this->get('Items', 'Category')` is skipped. Calls inside closures, nested functions and anonymous classes (which have their own variable scope) are left untouched as well.
 
 When the class follows the Joomla 4 MVC namespace convention (`...\View\<Name>\HtmlView`), the rule additionally adds a `/** @var \...\Model\<Name>Model $model */` typehint comment above the `$model = $this->getModel()` line. The model FQN is derived automatically by replacing `\View\` with `\Model\`, removing the `\HtmlView` class name, and appending `Model`.
 
