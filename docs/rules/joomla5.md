@@ -130,6 +130,8 @@ return static function (RectorConfig $rectorConfig): void {
 
 Replaces `Factory::getUser()` and `JFactory::getUser()` calls with `$this->getCurrentUser()` in classes that implement `\Joomla\CMS\User\CurrentUserInterface` — either directly in the `implements` list or through inheritance from a Joomla core class such as `BaseDatabaseModel` or `BaseController`.
 
+Only the argument-less form is converted — `Factory::getUser($id)` loads a different user and is left alone. Calls are also left untouched where `$this->getCurrentUser()` would be invalid or wrong: static methods, `static` closures and arrow functions, nested functions, anonymous classes (where `$this` is a different object), and constructors (the current user is injected via `setCurrentUser()` only after the object is created).
+
 The rule checks for direct implementation first (AST-only, no reflection). For inherited implementations it falls back to PHPStan's `ReflectionProvider`, which requires the Joomla class hierarchy to be available via `autoloadPaths()`.
 
 ### Before / After
