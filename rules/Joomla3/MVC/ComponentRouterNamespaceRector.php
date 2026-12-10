@@ -117,7 +117,7 @@ CODE_SAMPLE,
         $filePath = str_replace('\\', '/', $this->getFile()->getFilePath());
 
         // Only the legacy router entry file, which sits directly in the component side folder.
-        if (preg_match('#/router\.php(?:\.inc)?$#i', $filePath) !== 1) {
+        if (preg_match('#/router\.php(?:\.inc)?$#i', $filePath) !== 1 || !$this->isInSiteFolder($filePath)) {
             return null;
         }
 
@@ -161,6 +161,28 @@ CODE_SAMPLE,
     }
 
     // -------------------------------------------------------------------------
+
+    /**
+     * Whether the file sits directly in the site folder of a component: `site/router.php` (or
+     * `frontend/router.php`) in the repository layout, or `components/com_example/router.php` in
+     * the installed layout. Routers anywhere else — `admin/router.php`, `site/helpers/router.php`,
+     * `administrator/components/com_example/router.php` — are not the site router entry file.
+     */
+    private function isInSiteFolder(string $filePath): bool
+    {
+        $folders = explode('/', strtolower(\dirname($filePath)));
+        $parent  = array_pop($folders);
+
+        if (\in_array($parent, self::SITE_FOLDERS, true)) {
+            return $parent !== 'components';
+        }
+
+        if (!str_starts_with($parent, 'com_') || array_pop($folders) !== 'components') {
+            return false;
+        }
+
+        return !\in_array(array_pop($folders), ['admin', 'administrator', 'backend'], true);
+    }
 
     /**
      * Returns the router class of the file, or null when it is namespaced already or the file
