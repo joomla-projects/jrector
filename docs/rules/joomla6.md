@@ -1103,6 +1103,7 @@ if (!defined('_JEXEC')) {
 ### What is NOT changed
 
 - Guards already using `_JEXEC`.
+- `defined('JPATH_PLATFORM')` outside a direct access guard, e.g. `if (defined('JPATH_PLATFORM')) { require JPATH_PLATFORM . '/x.php'; }`. Only `defined(...) or die|exit` and `if (!defined(...)) { die|exit|return; }` are rewritten; turning any other check into an always-true `_JEXEC` check would run code that reads the undefined constant.
 - `JPATH_PLATFORM` in path expressions such as `JPATH_PLATFORM . '/src/foo.php'`. There is no generally correct replacement.
 - Other `JPATH_*` constants — `JPATH_BASE`, `JPATH_ROOT` and friends are unaffected.
 - Statements that check `_JEXEC` **and** `JPATH_PLATFORM` at once. Those are deliberate, so the rule only flags them with a TODO comment instead of guessing.
