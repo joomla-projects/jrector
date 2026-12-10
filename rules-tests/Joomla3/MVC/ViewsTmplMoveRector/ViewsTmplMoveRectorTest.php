@@ -12,6 +12,7 @@ declare(strict_types=1);
 namespace Joomla\Rector\Tests\Joomla3\MVC\ViewsTmplMoveRector;
 
 use Joomla\Rector\Joomla3\MVC\FileRenameCollectorService;
+use PHPUnit\Framework\Attributes\DataProvider;
 use Rector\Testing\PHPUnit\AbstractRectorTestCase;
 
 /**
@@ -42,9 +43,8 @@ final class ViewsTmplMoveRectorTest extends AbstractRectorTestCase
     /**
      * Verifies that files inside views/<view>/tmpl/ are not altered by the rule
      * (their content stays the same – the only side-effect is the rename entry).
-     *
-     * @dataProvider provideData()
      */
+    #[DataProvider('provideData')]
     public function testFileContentIsUnchanged(string $fixtureFilePath): void
     {
         $this->doTestFile($fixtureFilePath);
