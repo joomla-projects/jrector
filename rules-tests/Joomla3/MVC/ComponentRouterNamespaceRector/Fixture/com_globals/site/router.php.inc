@@ -6,7 +6,11 @@ use Joomla\CMS\Factory;
 
 defined("_JEXEC") or die;
 
-class GlobalsRouter extends JComponentRouterBase
+interface GlobalsRouterRules
+{
+}
+
+class GlobalsRouter extends JComponentRouterBase implements GlobalsRouterRules
 {
     public function build(&$query)
     {
@@ -16,7 +20,7 @@ class GlobalsRouter extends JComponentRouterBase
             $obj  = new stdClass();
             $size = strlen(JPATH_SITE) + PHP_INT_SIZE;
         } catch (Exception $e) {
-            return [JText::_("ERR"), JRoute::class, $e instanceof RuntimeException, namespace\helper()];
+            return [JText::_("ERR"), JRoute::class, $e instanceof RuntimeException, namespace\helper(), GlobalsRouterRules::class];
         }
 
         return [];
@@ -35,7 +39,10 @@ namespace Acme\Example\Site\Service;
 
 use Joomla\CMS\Factory;
 defined("_JEXEC") or die;
-class Router extends \JComponentRouterBase
+interface GlobalsRouterRules
+{
+}
+class Router extends \JComponentRouterBase implements GlobalsRouterRules
 {
     public function build(&$query)
     {
@@ -45,7 +52,7 @@ class Router extends \JComponentRouterBase
             $obj  = new \stdClass();
             $size = strlen(JPATH_SITE) + PHP_INT_SIZE;
         } catch (\Exception $e) {
-            return [\JText::_("ERR"), \JRoute::class, $e instanceof \RuntimeException, \helper()];
+            return [\JText::_("ERR"), \JRoute::class, $e instanceof \RuntimeException, \helper(), GlobalsRouterRules::class];
         }
 
         return [];
