@@ -1391,13 +1391,22 @@ $this->setError(<expr>);
 return false;
 ```
 
-and replaces them with:
+and replaces them with a `throw`. Because `setError()` also accepts exception objects (and `getError()` may return a string, an exception or `false`), the generated code depends on the static type of `<expr>`:
 
 ```
+// <expr> is a string
 throw new \Exception(<expr>);
+
+// <expr> is a \Throwable (e.g. a caught exception)
+throw <expr>;
+
+// type unknown (e.g. $table->getError()): a non-variable expression is first
+// stored in a temporary variable, then checked at runtime
+$error = <expr>;
+throw $error instanceof \Throwable ? $error : new \Exception((string) $error);
 ```
 
-The transformation recurses into nested blocks: `if`, `else`, `elseif`, `foreach`, `for`, `while`, and `try/catch` bodies are all processed.
+The transformation recurses into nested blocks: `if`, `else`, `elseif`, `foreach`, `for`, `while`, `do-while`, `switch` cases, and `try/catch/finally` bodies are all processed.
 
 ### Before / After
 
@@ -1478,7 +1487,7 @@ public function process(): bool
 
 - `$this->setError(...)` calls that are **not** immediately followed by `return false` are left untouched.
 - `return false` statements that are **not** immediately preceded by `$this->setError(...)` are left untouched.
-- The message argument is passed through unchanged — variable expressions, concatenations, and translation calls are all preserved.
+- The message argument itself is preserved — variable expressions, concatenations, and translation calls are not rewritten.
 
 ### Configuration
 
