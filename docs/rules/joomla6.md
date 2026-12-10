@@ -1006,7 +1006,7 @@ The order of the checks is binding, first match wins:
 |---------|-------------|
 | Class implements `Joomla\CMS\Document\DocumentAwareInterface`, directly or inherited | `$this->getDocument()` |
 | Class has a `getApplication()` method | `$this->getApplication()->getDocument()` |
-| A variable in scope holds `Factory::getApplication()` | `$app->getDocument()` |
+| A variable was assigned `Factory::getApplication()` before the call, in the same or an enclosing block of the same function/closure scope (closures must import it with `use`) | `$app->getDocument()` |
 | otherwise | skipped |
 
 ### Before / After
@@ -1039,6 +1039,8 @@ class ExampleView implements DocumentAwareInterface
 
 - Calls outside a class when no application variable is in scope, for example directly in a template `index.php`.
 - Calls with arguments, such as `Factory::getDocument($type)`.
+- Calls where `$this` is not available — static methods, static closures/arrow functions, anonymous classes — unless an application variable is in scope there.
+- Calls before the application variable is assigned, or after it was only assigned inside a branch that may not have run.
 - Classes matching none of the three contexts. The `getApplication()` check requires proof — an own method, a `CMSPlugin` ancestry, or something reflection can confirm. Guessing would produce a call to a missing method.
 - Already converted code.
 
