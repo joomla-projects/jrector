@@ -36,17 +36,23 @@ final class ExtensionTemplateFactory
      *
      * @param   string  $namespacePrefix  Base namespace of the component, e.g. Acme\Example.
      * @param   string  $componentName    Component name without com_, in UpperCamelCase.
+     * @param   bool    $withRouter       Whether the component has a class based site router in
+     *                                    <Namespace>\Site\Service\Router. Joomla's RouterFactory
+     *                                    throws "No router available for this application." when
+     *                                    that class is missing, so it is only wired up when there
+     *                                    is one; otherwise Joomla falls back to the legacy
+     *                                    router.php functions.
      *
      * @return  string
      * @since   1.0.0
      */
-    public function componentProvider(string $namespacePrefix, string $componentName): string
+    public function componentProvider(string $namespacePrefix, string $componentName, bool $withRouter = false): string
     {
         $namespacePrefix = trim($namespacePrefix, '\\');
         $escapedPrefix   = str_replace('\\', '\\\\', $namespacePrefix);
         $extensionClass  = $componentName . 'Component';
 
-        return <<<PHP
+        $code = <<<PHP
             <?php
 
             /**
@@ -58,6 +64,7 @@ final class ExtensionTemplateFactory
 
             \\defined('_JEXEC') or die;
 
+            use Joomla\\CMS\\Component\\Router\\RouterFactoryInterface;
             use Joomla\\CMS\\Dispatcher\\ComponentDispatcherFactoryInterface;
             use Joomla\\CMS\\Extension\\ComponentInterface;
             use Joomla\\CMS\\Extension\\Service\\Provider\\ComponentDispatcherFactory;
@@ -88,6 +95,7 @@ final class ExtensionTemplateFactory
                             \$component = new {$extensionClass}(\$container->get(ComponentDispatcherFactoryInterface::class));
 
                             \$component->setMVCFactory(\$container->get(MVCFactoryInterface::class));
+                            \$component->setRouterFactory(\$container->get(RouterFactoryInterface::class));
 
                             return \$component;
                         }
@@ -96,6 +104,12 @@ final class ExtensionTemplateFactory
             };
 
             PHP;
+
+        if ($withRouter) {
+            return $code;
+        }
+
+        return $this->removeLines($code, '/RouterFactory(Interface)?;$|new RouterFactory\(|->setRouterFactory\(/');
     }
 
     /**
@@ -103,16 +117,19 @@ final class ExtensionTemplateFactory
      *
      * @param   string  $namespacePrefix  Base namespace of the component, e.g. Acme\Example.
      * @param   string  $componentName    Component name without com_, in UpperCamelCase.
+     * @param   bool    $withRouter       Whether the component has a class based site router, see
+     *                                    componentProvider(). Only then does the class implement
+     *                                    RouterServiceInterface.
      *
      * @return  string
      * @since   1.0.0
      */
-    public function componentExtensionClass(string $namespacePrefix, string $componentName): string
+    public function componentExtensionClass(string $namespacePrefix, string $componentName, bool $withRouter = false): string
     {
         $namespacePrefix = trim($namespacePrefix, '\\');
         $extensionClass  = $componentName . 'Component';
 
-        return <<<PHP
+        $code = <<<PHP
             <?php
 
             /**
@@ -141,6 +158,14 @@ final class ExtensionTemplateFactory
             }
 
             PHP;
+
+        if ($withRouter) {
+            return $code;
+        }
+
+        $code = str_replace(' extends MVCComponent implements RouterServiceInterface', ' extends MVCComponent', $code);
+
+        return $this->removeLines($code, '/RouterService(Interface|Trait);$/');
     }
 
     /**
@@ -271,5 +296,25 @@ final class ExtensionTemplateFactory
     private function toLowerName(string $name): string
     {
         return strtolower($name);
+    }
+
+    /**
+     * Drops every line of a rendered template that matches $pattern, keeping the line endings
+     * of the remaining lines as they are.
+     *
+     * @param   string  $code     Rendered template.
+     * @param   string  $pattern  Regular expression matched against each line without its EOL.
+     *
+     * @return  string
+     * @since   1.0.0
+     */
+    private function removeLines(string $code, string $pattern): string
+    {
+        $lines = preg_split('/(?<=\n)/', $code) ?: [$code];
+
+        return implode('', array_filter(
+            $lines,
+            static fn (string $line): bool => preg_match($pattern, rtrim($line, "\r\n")) !== 1
+        ));
     }
 }
