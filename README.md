@@ -15,7 +15,7 @@ The `Joomla3/MVC` rules also contain the code to convert your extension from Joo
 Please read the [documentation](docs/index.md)! The easiest start is by installing Rector and then using the default [rector.php](assets/rector.php).
 
 1. Make sure you have your code in a git repository in a subfolder. 
-2. Run `composer require --dev rector/rector joomla-projects/jrector joomla-projects/typehints` in your repositories root folder.
+2. Run `composer require --dev rector/rector joomla-projects/jrector` in your repositories root folder. This also installs [joomla-projects/typehints](https://github.com/joomla-projects/typehints), which the Joomla 4, 5 and 6 sets use to rename the legacy core classes.
 3. Copy the `rector.php` from the assets folder into the root of your repository. (Either download the file from the repo [here](assets/rector.php) or copy it from `vendor/joomla-projects/jrector/assets/rector.php`)
 4. Add a `/joomla` folder with a copy of the Joomla version you want to support to the root of your repository. Add the folder to your `.gitignore` file to simplify further handling. The folder is necessary to provide necessary context for Rectors code analysis.
 4. Modify the `rector.php` as necessary and comment all the rules that you do _not_ wish to run this time. You should modify the code one rule at a time, not everything at once!

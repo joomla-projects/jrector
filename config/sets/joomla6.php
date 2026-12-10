@@ -15,6 +15,7 @@ use Joomla\Rector\Joomla6\HtmlViewExceptionHandlingRector;
 use Joomla\Rector\Joomla6\JpathPlatformToJexecRector;
 use Joomla\Rector\Joomla6\SetErrorToExceptionRector;
 use Joomla\Rector\Set\JoomlaSetList;
+use Joomla\Rector\Set\TypehintsSet;
 use Rector\Config\RectorConfig;
 
 /**
@@ -26,7 +27,7 @@ use Rector\Config\RectorConfig;
 return static function (RectorConfig $rectorConfig): void {
     $rectorConfig->sets([
         // Replace classes replaced in Joomla 6.0
-        __DIR__ . '/../../../typehints/rector/joomla_6_0.php',
+        TypehintsSet::path('joomla_6_0'),
     ]);
 
     $rectorConfig->sets([

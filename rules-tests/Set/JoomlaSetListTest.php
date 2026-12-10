@@ -14,6 +14,7 @@ namespace Joomla\Rector\Tests\Set;
 
 use Joomla\Rector\Set\JoomlaSetList;
 use PHPUnit\Framework\TestCase;
+use Rector\Config\RectorConfig;
 
 /**
  * Guards the set files against drifting away from the rule classes they register.
@@ -53,6 +54,23 @@ final class JoomlaSetListTest extends TestCase
             \Closure::class,
             $closure,
             \sprintf('Set %s must return a closure taking a RectorConfig.', $constantName)
+        );
+    }
+
+    /**
+     * Loading a set must not fail, including the sets it imports (e.g. joomla-projects/typehints).
+     *
+     * @dataProvider provideSets()
+     */
+    public function testSetFileLoads(string $constantName, string $setFilePath): void
+    {
+        $rectorConfig = new RectorConfig();
+        $rectorConfig->sets([$setFilePath]);
+
+        $this->assertGreaterThan(
+            0,
+            \count($rectorConfig->getMainRectorClasses()),
+            \sprintf('Set %s registers no rule.', $constantName)
         );
     }
 
