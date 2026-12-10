@@ -131,7 +131,7 @@ This repository also ships ready-made [rule sets](rules.md#rule-sets) that regis
 
 ## Joomla-specific Rector rules
 
-To run all rules in this repository (remember: one by one, not all at once!), copy `assets/rector.php` to your project as a base configuration. That file contains all rules grouped by Joomla version using their namespaces. For an extension that targets Joomla 5, run all rules in the `Joomla3`, `Joomla4`, and `Joomla5` namespaces. The resulting code will be compatible with the latest minor release of that Joomla major version.
+To run all rules in this repository (remember: one by one, not all at once!), copy `assets/rector.php` to your project as a base configuration. That file contains all rules grouped by Joomla version using their namespaces: each version is enabled through its [rule set](rules.md#rule-sets), followed by a commented-out list of the rules in that set, each with a one-line description. To go one rule at a time, comment out the sets and enable the rules one by one. For an extension that targets Joomla 5, run all rules in the `Joomla3`, `Joomla4`, and `Joomla5` namespaces. The resulting code will be compatible with the latest minor release of that Joomla major version.
 
 The `Joomla3\MVC` namespace is an exception — please read more about this [here](mvc.md).
 

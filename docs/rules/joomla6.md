@@ -166,7 +166,7 @@ return static function (RectorConfig $rectorConfig): void {
 
 **Class:** `Joomla\Rector\Joomla6\Plugin\EventArgumentsToTypedEventRector`
 
-Replaces positional and named access to event arguments with the typed getters of the concrete event class. Joomla 4 and 5 guaranteed through the `$legacyArgumentsOrder` property of the concrete event classes that the order of the event arguments matches the parameter order of the old plugin methods. Joomla 6 drops that guarantee, so any code that reads the arguments by position breaks silently rather than loudly.
+Replaces positional and named access to event arguments with the typed getters of the concrete event class. Reading the arguments by position only works because the concrete event classes declare a `$legacyArgumentsOrder` property, which makes the order of the event arguments match the parameter order of the old plugin methods. Joomla 6 still has that property (e.g. `ContentPrepareEvent` in 6.1), but it is marked `@deprecated 5.0 will be removed in 7.0`. Once it is gone, code that reads the arguments by position breaks silently rather than loudly; the typed getters keep working.
 
 The rule only acts inside methods that receive a **typed** event parameter, e.g. `ContentPrepareEvent $event`. If the parameter is untyped or typed against a generic `Event` / `GenericEvent`, the concrete event class cannot be determined and the method is left untouched — typing the signature first is the job of the legacy handler signature rule.
 
@@ -514,7 +514,7 @@ Custom event classes are registered through `EVENT_ARGUMENT_MAP` exactly as for 
 
 **Class:** `Joomla\Rector\Joomla6\Plugin\LegacyHandlerSignatureRector`
 
-Converts a legacy plugin handler with individual parameters to the event object signature. Joomla 6 calls event handlers with an event object; the old signature with individual and reference parameters only worked through the legacy listener layer, which disappears together with the legacy listeners.
+Converts a legacy plugin handler with individual parameters to the event object signature. Joomla 6 calls event handlers with an event object; the old signature with individual and reference parameters only works through the legacy listener layer (`CMSPlugin::registerLegacyListener()`). That layer still exists in Joomla 6.x, but it is deprecated since Joomla 5.4 and will be removed in Joomla 7.0.
 
 The method body is left untouched. The original parameter names are restored as local variables at the top of the method, so the diff stays reviewable and the rule stays small.
 
@@ -576,13 +576,14 @@ The event class is written fully qualified. Enable Rector's `importNames()` — 
 
 ### Recommended order
 
-1. `PluginSubscriberInterfaceRector` (Joomla 5) — declares the handlers explicitly.
-2. `LegacyHandlerSignatureRector` — gives the handlers an event parameter.
-3. `EventArgumentsToTypedEventRector` — rewrites argument access inside the handlers.
-4. `HandlerReturnToEventResultRector` — moves return values into the event result.
-5. `AllowLegacyListenersRector` — drops the then dead legacy listener property.
+1. `LegacyHandlerSignatureRector` — gives the handlers an event parameter.
+2. `EventArgumentsToTypedEventRector` — rewrites argument access inside the handlers.
+3. `HandlerReturnToEventResultRector` — moves return values into the event result.
+4. `AllowLegacyListenersRector` — drops the then dead legacy listener property.
 
-Steps 2 and 3 depend on each other: the argument rule only touches handlers that already have a typed event parameter, which is exactly what the signature rule produces.
+`PluginSubscriberInterfaceRector` (Joomla 5) only adds `SubscriberInterface` once every handler takes an event object, so it belongs after step 1. Running it in the same Rector run as these rules (e.g. `JoomlaSetList::UP_TO_JOOMLA_6`) converts a legacy plugin completely, because Rector re-runs all rules on a changed file until it is stable.
+
+Steps 1 and 2 depend on each other: the argument rule only touches handlers that already have a typed event parameter, which is exactly what the signature rule produces.
 
 ### Configuration
 

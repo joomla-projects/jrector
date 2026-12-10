@@ -22,18 +22,27 @@ use Rector\Config\RectorConfig;
  *
  * The order below is the order these rules should run in:
  *
- *   1. PluginSubscriberInterfaceRector (Joomla 5) — declares the handlers explicitly.
- *   2. LegacyHandlerSignatureRector    — gives the handlers an event parameter.
- *   3. EventArgumentsToTypedEventRector— rewrites argument access inside the handlers.
- *   4. HandlerReturnToEventResultRector— moves return values into the event result.
- *   5. AllowLegacyListenersRector      — drops the then dead legacy listener property.
+ *   1. LegacyHandlerSignatureRector    — gives the handlers an event parameter.
+ *   2. EventArgumentsToTypedEventRector— rewrites argument access inside the handlers.
+ *   3. HandlerReturnToEventResultRector— moves return values into the event result.
+ *   4. AllowLegacyListenersRector      — drops the then dead legacy listener property.
  *
- * Steps 2 and 3 depend on each other: the argument rule only touches handlers that already have
+ * Steps 1 and 2 depend on each other: the argument rule only touches handlers that already have
  * a typed event parameter, which is exactly what the signature rule produces.
  *
- * Register EventArgumentsToTypedEventRector, HandlerReturnToEventResultRector or
- * LegacyHandlerSignatureRector separately with their `event_argument_map` option if your
- * extension defines its own event classes; the built-in map only covers the core events.
+ * PluginSubscriberInterfaceRector (Joomla 5 set) is not part of this set. It only converts a plugin
+ * to SubscriberInterface once all of its handlers take an event object, i.e. after the rules above
+ * have run. Run it in the same Rector run (JOOMLA_6 together with JOOMLA_5, or UP_TO_JOOMLA_6):
+ * Rector re-runs all rules on a changed file until it is stable, so a legacy plugin is converted
+ * completely in one go.
+ *
+ * The built-in maps only cover the core events. If your extension defines its own events, register
+ * the rules separately instead:
+ *   - LegacyHandlerSignatureRector with `event_name_map` (event name => event class) AND
+ *     `event_argument_map` (event class => argument names). Without the name map the handler of
+ *     a custom event is never resolved to its event class and stays untouched.
+ *   - EventArgumentsToTypedEventRector and HandlerReturnToEventResultRector with the same
+ *     `event_argument_map`.
  */
 return static function (RectorConfig $rectorConfig): void {
     // Converts a legacy handler signature to the typed event object signature.

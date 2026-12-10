@@ -24,12 +24,13 @@ We strongly recommend keeping your component's code in a subfolder of your repos
 - Refactor and namespace custom form field classes (e.g. `JFormFieldExample`, `JFormFieldModal_Example`).
 - Refactor and namespace custom form rule classes (e.g. `JFormRuleExample`).
 - Update PHP type hints and PHPDoc blocks.
+  The rules of the first run only rename the classes in code (type hints, `new`, `extends`, …). PHPDoc blocks (`@var`, `@return`, …) are updated by `JoomlaPostRefactoringClassRenameRector` in a second run, see [Updating the PHPDoc blocks](#updating-the-phpdoc-blocks).
 
 **What it cannot and will not do**
 
 - Remove your old entry point file or convert it to a custom Dispatcher. This requires understanding what your component does and making informed architectural decisions.
-- Refactor your frontend SEF URL router.
-- Create a custom component extension class to register HTML, Category, Router, and Tags services. This requires knowing how your component works.
+- Rewrite a function based SEF URL router (`ExampleBuildRoute()` / `ExampleParseRoute()`) into a router class. A class based router is namespaced and moved by `ComponentRouterNamespaceRector`, see [below](#the-router-and-the-service-provider).
+- Register the HTML, Category and Tags services in the component extension class. `ComponentServiceProviderRector` creates the service provider and the extension class with the services every component needs (MVC factory, dispatcher, router); which of the other services your component provides requires knowing how it works.
 
 In short, this tool tries to do the 30% of the migration work that would otherwise take 70% of the time. Instead of spending days or weeks on repetitive, error-prone grind, you spend less than half an hour reading this guide and another minute or so automating all that tedious work.
 
@@ -126,13 +127,35 @@ A dry run writes nothing to disk: instead of generating `rename.php` and `_class
 
 Review all changes and commit them to your Git repository before going further. At this point the file contents have been modified but the files are still in their original locations. Committing now helps Git recognise the relationship between the old and new files. If you change the file contents and move them in the same commit, Git may not recognise that the moved file is the same as the old one, and you will lose the file history.
 
-The first pass also generates a `src/rename.php` file. Run it from your project root:
+The first pass also generates a `rename.php` file in the root folder of your component, i.e. the folder that contains `admin`, `site` and so on (for example `com_example/rename.php`). The paths inside it are relative to the script, so it can be run from anywhere:
 
 ```
-php src/rename.php
+php com_example/rename.php
 ```
+
+If your component uses the installed Joomla layout (`administrator/components/com_example` and `components/com_example`), each of these folders is its own root, so you get one script per side: `administrator/components/com_example/rename.php` and `components/com_example/rename.php`. Run both.
 
 This script moves the renamed files into their new locations. Review the moved files to ensure they have been placed in the expected locations. Commit these changes as well.
+
+### Updating the PHPDoc blocks
+
+The rules above rename classes in code, but PHPDoc blocks such as `@var ExampleModelItem` or `@return ExampleTableItem` still name the legacy classes. `JoomlaPostRefactoringClassRenameRector` fixes those in a second run. It renames every legacy class recorded in `_classmap.json` — which the first run writes next to `rector.php` through `RenamedClassHandlerService` — to its namespaced name, in PHPDoc blocks as well as in code, and removes `use` statements of the old names when `importNames()` is enabled.
+
+Run it after `rename.php`, on its own: disable the other MVC rules and keep the services, so that `RenamedClassHandlerService` reads the same `_classmap.json`:
+
+```php
+$rectorConfig->disableParallel();
+
+$rectorConfig->singleton(RenamedClassHandlerService::class, static function () {
+    return new RenamedClassHandlerService(__DIR__);
+});
+
+$rectorConfig->singleton(FileRenameCollectorService::class);
+
+$rectorConfig->rule(JoomlaPostRefactoringClassRenameRector::class);
+```
+
+Review and commit the result like the first run.
 
 Congratulations — you have now converted the majority of your component to the new Joomla 4 structure. Unless you still need these MVC rules for subsequent refactoring steps, remove them from `rector.php` before continuing with the remaining rules.
 

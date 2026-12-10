@@ -13,18 +13,39 @@ use Joomla\Rector\Joomla3\MVC\FormRulesRector;
 use Joomla\Rector\Joomla3\MVC\HelpersToJ4Rector;
 use Joomla\Rector\Joomla3\MVC\HtmlHelpersRector;
 use Joomla\Rector\Joomla3\MVC\HtmlViewToBaseHtmlViewRector;
+use Joomla\Rector\Joomla3\MVC\JoomlaPostRefactoringClassRenameRector;
 use Joomla\Rector\Joomla3\MVC\LegacyMVCToJ4Rector;
 use Joomla\Rector\Joomla3\MVC\RenamedClassHandlerService;
 use Joomla\Rector\Joomla3\MVC\ViewsTmplMoveRector;
+use Joomla\Rector\Joomla3\ViewAssignRefToPropertyRector;
+use Joomla\Rector\Joomla4\JimportRector;
+use Joomla\Rector\Joomla5\ApplicationInputPropertyRector;
+use Joomla\Rector\Joomla5\CurrentUserInterfaceGetUserRector;
+use Joomla\Rector\Joomla5\GetDboToGetDatabaseRector;
+use Joomla\Rector\Joomla5\HtmlViewGetToModelGetRector;
+use Joomla\Rector\Joomla5\LegacyPropertyManagementGetSetRector;
+use Joomla\Rector\Joomla5\PluginPropertyToGetterRector;
+use Joomla\Rector\Joomla5\PluginSubscriberInterfaceRector;
 use Joomla\Rector\Joomla5\TableGetInstanceRector;
+use Joomla\Rector\Joomla5\ToolbarHelperToDocumentToolbarRector;
+use Joomla\Rector\Joomla5\ViewThisTypehintRector;
+use Joomla\Rector\Joomla6\CmsObjectReturnTypeRector;
+use Joomla\Rector\Joomla6\HtmlViewExceptionHandlingRector;
 use Joomla\Rector\Joomla6\JpathPlatformToJexecRector;
+use Joomla\Rector\Joomla6\Module\DispatcherGetLayoutDataRector;
 use Joomla\Rector\Joomla6\Module\LegacyModuleToJ6Rector;
+use Joomla\Rector\Joomla6\Module\ModuleHelperStaticToHelperFactoryRector;
 use Joomla\Rector\Joomla6\Module\ModuleTmplTypehintRector;
 use Joomla\Rector\Joomla6\Plugin\AllowLegacyListenersRector;
 use Joomla\Rector\Joomla6\Plugin\EventArgumentsToTypedEventRector;
+use Joomla\Rector\Joomla6\Plugin\HandlerReturnToEventResultRector;
+use Joomla\Rector\Joomla6\Plugin\LegacyHandlerSignatureRector;
 use Joomla\Rector\Joomla6\Plugin\PluginServiceProviderRector;
+use Joomla\Rector\Joomla6\SetErrorToExceptionRector;
 use Joomla\Rector\Joomla6\Template\CountModulesRector;
 use Joomla\Rector\Joomla6\Template\DocumentAssetsToWebAssetManagerRector;
+use Joomla\Rector\Joomla6\Template\FactoryGetDocumentRector;
+use Joomla\Rector\Joomla6\Template\TemplateThisTypehintRector;
 use Rector\Config\RectorConfig;
 use Rector\Set\ValueObject\LevelSetList;
 use Rector\Set\ValueObject\SetList;
@@ -33,8 +54,9 @@ use Rector\Set\ValueObject\SetList;
  * Example configuration containing every rule of this repository, grouped by Joomla version and
  * extension type. Each rule has a one-line description of what it does.
  *
- * Do not run all of these at once. Comment out everything, enable one rule, run Rector, review
- * the diff, commit — then move on to the next rule. See docs/index.md.
+ * Every Joomla version is enabled through its set, followed by a commented-out list of the rules
+ * that set contains. Do not run all of these at once. Comment out the sets, enable one rule, run
+ * Rector, review the diff, commit — then move on to the next rule. See docs/index.md.
  *
  * Once your code base is migrated and clean, the ready-made sets in Joomla\Rector\Set\JoomlaSetList
  * are the convenient way to keep it that way in CI. They are for the second pass, not the first.
@@ -68,12 +90,21 @@ return static function (RectorConfig $rectorConfig): void {
         __DIR__ . '/vendor/joomla-projects/jrector/config/sets/joomla3.php',
     ]);
 
+    // The set above contains these rules. To run one of them alone:
+    // // Replaces $this->assignRef('key', $value) with $this->key = $value in JView subclasses.
+    // $rectorConfig->rule(ViewAssignRefToPropertyRector::class);
+
     /**
      * Refactoring rules for Joomla 4
      */
     $rectorConfig->sets([
         __DIR__ . '/vendor/joomla-projects/jrector/config/sets/joomla4.php',
     ]);
+
+    // The set above contains this rule and the Joomla 4 class renames of joomla-projects/typehints.
+    // To run the rule alone:
+    // // Removes jimport('joomla.*') calls that are no longer needed in Joomla 4.
+    // $rectorConfig->rule(JimportRector::class);
 
     /**
      * ---------------------------------------------------------------------------------------
@@ -127,6 +158,11 @@ return static function (RectorConfig $rectorConfig): void {
     // $rectorConfig->singleton(AddedFileCollectorService::class);
     // $rectorConfig->singleton(ExtensionTemplateFactory::class);
     // $rectorConfig->ruleWithConfiguration(ComponentServiceProviderRector::class, $joomlaNamespaceMaps);
+    //
+    // // Second run, AFTER executing the generated rename.php: disable the rules above (keep the
+    // // services) and enable only this one. Renames the legacy classes recorded in _classmap.json
+    // // everywhere, including the PHPDoc blocks the rules above leave untouched.
+    // $rectorConfig->rule(JoomlaPostRefactoringClassRenameRector::class);
 
     /**
      * ---------------------------------------------------------------------------------------
@@ -138,6 +174,30 @@ return static function (RectorConfig $rectorConfig): void {
     $rectorConfig->sets([
         __DIR__ . '/vendor/joomla-projects/jrector/config/sets/joomla5.php',
     ]);
+
+    // The set above contains these rules and the Joomla 5 class renames of joomla-projects/typehints.
+    // To run one of the rules alone:
+    // // Replaces $app->input with $app->getInput() where $app comes from getApplication().
+    // $rectorConfig->rule(ApplicationInputPropertyRector::class);
+    // // Replaces Factory::getUser() with $this->getCurrentUser() in CurrentUserInterface classes.
+    // $rectorConfig->rule(CurrentUserInterfaceGetUserRector::class);
+    // // Replaces getDbo() calls with getDatabase() in classes using the DatabaseAwareTrait.
+    // $rectorConfig->rule(GetDboToGetDatabaseRector::class);
+    // // Replaces $this->get('Items') with $model->getItems() in HtmlView classes and adds @var.
+    // $rectorConfig->rule(HtmlViewGetToModelGetRector::class);
+    // // Replaces $this->get()/set() with direct property access in LegacyPropertyManagementTrait users.
+    // $rectorConfig->rule(LegacyPropertyManagementGetSetRector::class);
+    // // Replaces Table::getInstance() with direct class instantiation.
+    // $rectorConfig->rule(TableGetInstanceRector::class);
+    // // Replaces ToolbarHelper::x() static calls with $toolbar->x() in DocumentAwareInterface classes.
+    // $rectorConfig->rule(ToolbarHelperToDocumentToolbarRector::class);
+    // // Adds a /** @var ViewClass $this */ doc comment to view template files in tmpl directories.
+    // $rectorConfig->rule(ViewThisTypehintRector::class);
+    // // Replaces $this->app / $this->db with getApplication() / getDatabase() in CMSPlugin subclasses.
+    // $rectorConfig->rule(PluginPropertyToGetterRector::class);
+    // // Adds SubscriberInterface and getSubscribedEvents() to CMSPlugin subclasses whose handlers
+    // // already take an event object (see the Joomla 6 plugin rules below).
+    // $rectorConfig->rule(PluginSubscriberInterfaceRector::class);
 
     // To resolve component-specific table classes, register TableGetInstanceRector with its
     // component namespace instead of the plain rule() call in the above set:
@@ -152,14 +212,63 @@ return static function (RectorConfig $rectorConfig): void {
         __DIR__ . '/vendor/joomla-projects/jrector/config/sets/joomla6.php',
     ]);
 
+    // The set above contains these rules and the Joomla 6 class renames of joomla-projects/typehints.
+    // To run one of the rules alone:
+    // // Replaces CMSObject with stdClass in return type hints and @return PHPDoc tags.
+    // $rectorConfig->rule(CmsObjectReturnTypeRector::class);
+    // // Adds $model->setUseException(true) after $this->getModel() and removes getErrors() if-blocks.
+    // $rectorConfig->rule(HtmlViewExceptionHandlingRector::class);
+    // // Replaces $this->setError('msg') followed by return false with throw new \Exception('msg').
+    // $rectorConfig->rule(SetErrorToExceptionRector::class);
+    // // Replaces the JPATH_PLATFORM direct access guard with _JEXEC.
+    // $rectorConfig->rule(JpathPlatformToJexecRector::class);
+    //
+    // // Plugins (config/sets/joomla6-plugins.php), in this order:
+    // // Converts a legacy handler signature to the typed event object signature.
+    // $rectorConfig->rule(LegacyHandlerSignatureRector::class);
+    // // Replaces positional and named event argument access with the typed getters of the event class.
+    // $rectorConfig->rule(EventArgumentsToTypedEventRector::class);
+    // // Writes a handler return value into the event result instead of returning it.
+    // $rectorConfig->rule(HandlerReturnToEventResultRector::class);
+    // // Removes the deprecated $allowLegacyListeners property from subscriber plugins.
+    // $rectorConfig->rule(AllowLegacyListenersRector::class);
+    //
+    // // Modules (config/sets/joomla6-modules.php):
+    // // Converts a hand written module dispatch() method into getLayoutData().
+    // $rectorConfig->rule(DispatcherGetLayoutDataRector::class);
+    // // Replaces static module helper calls with the HelperFactory and de-statics the helper.
+    // $rectorConfig->rule(ModuleHelperStaticToHelperFactoryRector::class);
+    // // Adds @var annotations for the standard layout variables to module template files.
+    // $rectorConfig->rule(ModuleTmplTypehintRector::class);
+    //
+    // // Templates (config/sets/joomla6-templates.php):
+    // // Splits countModules() condition strings into individual calls.
+    // $rectorConfig->rule(CountModulesRector::class);
+    // // Replaces direct document asset calls with the WebAssetManager.
+    // $rectorConfig->rule(DocumentAssetsToWebAssetManagerRector::class);
+    // // Replaces Factory::getDocument() with the getter that fits the context.
+    // $rectorConfig->rule(FactoryGetDocumentRector::class);
+    // // Adds the @var $this annotation to Joomla template files.
+    // $rectorConfig->rule(TemplateThisTypehintRector::class);
+
     // Also flag other JPATH_PLATFORM usages (path expressions) with a TODO comment:
     // $rectorConfig->ruleWithConfiguration(JpathPlatformToJexecRector::class, [
     //     JpathPlatformToJexecRector::MARK_OTHER_USAGES => true,
     // ]);
 
     // Plugins
-    // // The built-in event map only covers the Joomla core events. If your extension defines its
-    // // own event classes, register them instead of the plain rule() calls above:
+    // // The built-in event maps only cover the Joomla core events. If your extension defines its
+    // // own events, register the rules with them instead of the plain rule() calls of the set.
+    // // LegacyHandlerSignatureRector needs both maps: without the event name map the handler of
+    // // a custom event is never resolved to its event class.
+    // $rectorConfig->ruleWithConfiguration(LegacyHandlerSignatureRector::class, [
+    //     LegacyHandlerSignatureRector::EVENT_ARGUMENT_MAP => [
+    //         \Acme\Event\MyCustomEvent::class => ['context', 'item'],
+    //     ],
+    //     LegacyHandlerSignatureRector::EVENT_NAME_MAP => [
+    //         'onAcmeSomething' => \Acme\Event\MyCustomEvent::class,
+    //     ],
+    // ]);
     // $rectorConfig->ruleWithConfiguration(EventArgumentsToTypedEventRector::class, [
     //     EventArgumentsToTypedEventRector::EVENT_ARGUMENT_MAP => [
     //         \Acme\Event\MyCustomEvent::class => ['context', 'item'],
@@ -170,6 +279,12 @@ return static function (RectorConfig $rectorConfig): void {
     // // force it to false instead:
     // $rectorConfig->ruleWithConfiguration(AllowLegacyListenersRector::class, [
     //     AllowLegacyListenersRector::MODE => AllowLegacyListenersRector::MODE_SET_FALSE,
+    // ]);
+
+    // Modules
+    // Extra layout variables your module passes to its templates:
+    // $rectorConfig->ruleWithConfiguration(ModuleTmplTypehintRector::class, [
+    //     ModuleTmplTypehintRector::EXTRA_VARIABLES => ['items' => '\\stdClass[]'],
     // ]);
 
     // Templates
@@ -190,7 +305,7 @@ return static function (RectorConfig $rectorConfig): void {
      * Structural plugin and module rules — DISABLED BY DEFAULT
      * ---------------------------------------------------------------------------------------
      *
-     * These move and create files, exactly like the Joomla3\MVC block further down. They need
+     * These move and create files, exactly like the Joomla3\MVC block further up. They need
      * a vendor namespace, which is never guessed, and the services that write the results:
      * FileRenameCollectorService produces rename.php, AddedFileCollectorService creates the
      * generated services/provider.php files.
@@ -212,11 +327,6 @@ return static function (RectorConfig $rectorConfig): void {
     // // Converts a legacy single file plugin to the namespaced structure with a provider.
     // $rectorConfig->ruleWithConfiguration(PluginServiceProviderRector::class, [
     //     PluginServiceProviderRector::VENDOR_NAMESPACE => 'Acme',
-    // ]);
-    //
-    // // Extra layout variables your module passes to its templates:
-    // $rectorConfig->ruleWithConfiguration(ModuleTmplTypehintRector::class, [
-    //     ModuleTmplTypehintRector::EXTRA_VARIABLES => ['items' => '\\stdClass[]'],
     // ]);
 
     /**
