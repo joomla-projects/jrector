@@ -66,7 +66,7 @@ Both mechanisms are shared with the MVC rules:
 - [HtmlViewExceptionHandlingRector](rules/joomla6.md#htmlviewexceptionhandlingrector) — Adds `$model->setUseExceptions(true)` after `$this->getModel()` and removes legacy `getErrors()` if-blocks.
 - [JpathPlatformToJexecRector](rules/joomla6.md#jpathplatformtojexecrector) — Switches the direct access guard from `JPATH_PLATFORM` to `_JEXEC`.
 - [LegacyHandlerSignatureRector](rules/joomla6.md#legacyhandlersignaturerector) — Converts a legacy plugin handler signature to the typed event object signature.
-- [ModuleHelperStaticToHelperFactoryRector](rules/joomla6.md#modulehelperstatictohelperfactoryrector) — Replaces static module helper calls with the `HelperFactory` and turns helper methods into instance methods.
+- [ModuleHelperStaticToHelperFactoryRector](rules/joomla6.md#modulehelperstatictohelperfactoryrector) — Replaces static module helper calls in module dispatchers with the `HelperFactory`.
 - [ModuleTmplTypehintRector](rules/joomla6.md#moduletmpltypehintrector) — Adds `@var` annotations for the standard layout variables to module template files.
 - [SetErrorToExceptionRector](rules/joomla6.md#seterrortoexceptionrector) — Replaces `$this->setError('msg')` followed by `return false` with `throw new \Exception('msg')`.
 - [TemplateThisTypehintRector](rules/joomla6.md#templatethistypehintrector) — Adds the `@var $this` annotation to `index.php`, `component.php`, `offline.php` and `error.php`.

@@ -692,7 +692,7 @@ return static function (RectorConfig $rectorConfig): void {
 
 Moves module helpers from static calls onto the `HelperFactory`. Module helpers are obtained through the DI container; static helpers cannot be tested, overridden, or registered in the service provider.
 
-The rule covers both sides of the change in one pass, on purpose: in a dispatcher it rewrites the call site and adds `HelperFactoryAwareInterface` plus `HelperFactoryAwareTrait`, and in the helper class it turns `public static function` into `public function` and `self::`/`static::` into `$this->`. Splitting this into two rules would allow running only one half, and each half alone breaks the code — converted call sites against a still-static helper only raise a deprecation, but a converted helper still called statically is a fatal error.
+In a dispatcher the rule rewrites the call site and adds `HelperFactoryAwareInterface` plus `HelperFactoryAwareTrait`. The helper class itself is left alone on purpose: its methods stay `static`. Calling a static method through an instance is legal PHP, so the converted dispatcher works unchanged, whereas removing `static` is a fatal error ("Non-static method cannot be called statically") for every static call the rule does not convert — in `tmpl/` files, other classes or other extensions. Rector processes files one at a time and cannot prove that no such call is left.
 
 ### Before / After
 
@@ -725,41 +725,19 @@ class Dispatcher extends AbstractModuleDispatcher implements \Joomla\CMS\Helper\
 }
 ```
 
-```php
-// Before — helper
-class FooHelper
-{
-    public static function getItems($params)
-    {
-        return self::filter([]);
-    }
-}
-```
-
-```php
-// After — helper
-class FooHelper
-{
-    public function getItems($params)
-    {
-        return $this->filter([]);
-    }
-}
-```
-
 ### What is NOT changed
 
 - `Joomla\CMS\Helper\ModuleHelper`, `HTMLHelper` and every other core helper under the `Joomla\` namespace.
 - Component helpers, recognised by `\Component\` in the namespace.
 - Static calls outside a dispatcher — for example directly in a `tmpl/` file, where `$this` is not a dispatcher. Those are skipped.
-- Helper methods that read a static property of their own class; they have to stay static.
-- Helper classes with a parent class, where `static::` may need late static binding.
+- The helper class: `public static function` and `self::`/`static::` calls stay as they are.
 - Call sites that already go through `getHelperFactory()`, and classes that already have the interface or the trait.
 
 ### Manual follow-up
 
 - The helper has to be registered in `services/provider.php` through `HelperFactory` with the correct namespace, otherwise `getHelper()` fails at runtime.
 - Static calls in layout files have to be resolved by hand — that data belongs in `getLayoutData()`.
+- Once no static call to a helper method is left anywhere (layouts, other classes, other extensions), drop `static` from it by hand and turn `self::`/`static::` calls into `$this->` where the calling method is no longer static either.
 
 ### Configuration
 

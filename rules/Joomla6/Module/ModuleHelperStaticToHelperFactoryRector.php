@@ -12,12 +12,10 @@ declare(strict_types=1);
 
 namespace Joomla\Rector\Joomla6\Module;
 
-use PhpParser\Modifiers;
 use PhpParser\Node;
 use PhpParser\Node\Arg;
 use PhpParser\Node\Expr\MethodCall;
 use PhpParser\Node\Expr\StaticCall;
-use PhpParser\Node\Expr\StaticPropertyFetch;
 use PhpParser\Node\Expr\Variable;
 use PhpParser\Node\Name;
 use PhpParser\Node\Scalar\String_;
@@ -34,17 +32,15 @@ use Symplify\RuleDocGenerator\ValueObject\RuleDefinition;
  * Module helpers are obtained through the DI container. Static helpers cannot be tested,
  * overridden or registered in the service provider.
  *
- * The rule covers both sides of the change in one pass, on purpose:
+ * In a dispatcher, `FooHelper::getItems(...)` becomes
+ * `$this->getHelperFactory()->getHelper('FooHelper')->getItems(...)`, and the class gains
+ * `HelperFactoryAwareInterface` plus `HelperFactoryAwareTrait`.
  *
- *   - in a dispatcher, `FooHelper::getItems(...)` becomes
- *     `$this->getHelperFactory()->getHelper('FooHelper')->getItems(...)`, and the class gains
- *     `HelperFactoryAwareInterface` plus `HelperFactoryAwareTrait`;
- *   - in the helper class itself, `public static function` becomes `public function` and
- *     `self::`/`static::` calls become `$this->`.
- *
- * Splitting this into two rules would allow running only one half, and each half alone breaks
- * the code: converted call sites against a still-static helper only raise a deprecation, but a
- * converted helper still called statically is a fatal error.
+ * The helper class itself is deliberately left alone: its methods stay `static`. Calling a static
+ * method through an instance is legal PHP, so the converted dispatcher works as is. Removing
+ * `static` would be a fatal error ("Non-static method cannot be called statically") for every
+ * static call the rule does not convert — in `tmpl/` files, other classes or other extensions —
+ * and Rector processes files one at a time, so it cannot prove that no such call is left.
  *
  * @since  1.0.0
  * @see    \Joomla\Rector\Tests\Joomla6\Module\ModuleHelperStaticToHelperFactoryRector\ModuleHelperStaticToHelperFactoryRectorTest
@@ -65,7 +61,7 @@ final class ModuleHelperStaticToHelperFactoryRector extends AbstractRector
     public function getRuleDefinition(): RuleDefinition
     {
         return new RuleDefinition(
-            'Replace static module helper calls with the HelperFactory and turn helper methods into instance methods',
+            'Replace static module helper calls in module dispatchers with the HelperFactory',
             [
                 new CodeSample(
                     <<<'CODE_SAMPLE'
@@ -111,24 +107,12 @@ CODE_SAMPLE
      */
     public function refactor(Node $node): ?Node
     {
-        if ($node->isAnonymous()) {
+        if ($node->isAnonymous() || !$this->isModuleDispatcher($node)) {
             return null;
         }
 
-        if ($this->isModuleDispatcher($node)) {
-            return $this->refactorDispatcher($node);
-        }
-
-        if ($this->isModuleHelperClass($node)) {
-            return $this->refactorHelperClass($node);
-        }
-
-        return null;
+        return $this->refactorDispatcher($node);
     }
-
-    // -------------------------------------------------------------------------
-    // Part A — the calling side, i.e. the dispatcher
-    // -------------------------------------------------------------------------
 
     private function refactorDispatcher(Class_ $class): ?Class_
     {
@@ -207,80 +191,6 @@ CODE_SAMPLE
     }
 
     // -------------------------------------------------------------------------
-    // Part B — the helper class itself
-    // -------------------------------------------------------------------------
-
-    private function refactorHelperClass(Class_ $class): ?Class_
-    {
-        // Late static binding cannot be reasoned about safely across a hierarchy.
-        if ($class->extends !== null) {
-            return null;
-        }
-
-        $hasChanged = false;
-
-        foreach ($class->getMethods() as $method) {
-            if (!$method->isPublic() || !$method->isStatic() || $method->stmts === null) {
-                continue;
-            }
-
-            // A method reading a static property of its own class has to stay static.
-            if ($this->usesOwnStaticProperty($method)) {
-                continue;
-            }
-
-            $method->flags &= ~Modifiers::STATIC;
-            $hasChanged = true;
-        }
-
-        if (!$hasChanged) {
-            return null;
-        }
-
-        // self::foo() / static::foo() now have to go through the instance.
-        $this->traverseNodesWithCallable($class, function (Node $subNode): ?Node {
-            if (!$subNode instanceof StaticCall || !$subNode->class instanceof Name) {
-                return null;
-            }
-
-            $calledClass = $subNode->class->toString();
-
-            if ($calledClass !== 'self' && $calledClass !== 'static') {
-                return null;
-            }
-
-            if (!$subNode->name instanceof Node\Identifier) {
-                return null;
-            }
-
-            return new MethodCall(new Variable('this'), $subNode->name->toString(), $subNode->args);
-        });
-
-        return $class;
-    }
-
-    private function usesOwnStaticProperty(Node\Stmt\ClassMethod $method): bool
-    {
-        $usesStaticProperty = false;
-
-        $this->traverseNodesWithCallable($method, static function (Node $node) use (&$usesStaticProperty): ?Node {
-            if (!$node instanceof StaticPropertyFetch || !$node->class instanceof Name) {
-                return null;
-            }
-
-            $className = $node->class->toString();
-
-            if ($className === 'self' || $className === 'static') {
-                $usesStaticProperty = true;
-            }
-
-            return null;
-        });
-
-        return $usesStaticProperty;
-    }
-
-    // -------------------------------------------------------------------------
     // Detection
     // -------------------------------------------------------------------------
 
@@ -317,13 +227,6 @@ CODE_SAMPLE
         }
 
         return str_contains($className, '\\Module\\');
-    }
-
-    private function isModuleHelperClass(Class_ $class): bool
-    {
-        $className = $this->getName($class);
-
-        return $className !== null && $this->isModuleHelperName($className);
     }
 
     private function isModuleDispatcher(Class_ $class): bool
