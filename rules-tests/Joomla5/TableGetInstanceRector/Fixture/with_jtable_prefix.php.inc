@@ -18,7 +18,6 @@ class MyModel
 {
     public function getUserTable(): void
     {
-        $db = \Joomla\CMS\Factory::getDbo();
-        $table = new \Joomla\CMS\Table\User($db);
+        $table = new \Joomla\CMS\Table\User(\Joomla\CMS\Factory::getContainer()->get(\Joomla\Database\DatabaseInterface::class));
     }
 }

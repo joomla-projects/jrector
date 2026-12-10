@@ -18,7 +18,6 @@ class MyModel
 {
     public function getContentTable(): void
     {
-        $db = \Joomla\CMS\Factory::getDbo();
-        $table = new \Joomla\CMS\Table\Content($db);
+        $table = new \Joomla\CMS\Table\Content(\Joomla\CMS\Factory::getContainer()->get(\Joomla\Database\DatabaseInterface::class));
     }
 }

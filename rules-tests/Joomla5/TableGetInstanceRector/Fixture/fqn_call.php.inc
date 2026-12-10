@@ -2,9 +2,9 @@
 
 class MyModel
 {
-    public function getArticleTable(): void
+    public function getContentTable(): void
     {
-        $articleTable = \Joomla\CMS\Table\Table::getInstance('Article');
+        $contentTable = \Joomla\CMS\Table\Table::getInstance('Content');
     }
 }
 -----
@@ -12,9 +12,8 @@ class MyModel
 
 class MyModel
 {
-    public function getArticleTable(): void
+    public function getContentTable(): void
     {
-        $db = \Joomla\CMS\Factory::getDbo();
-        $articleTable = new \Joomla\CMS\Table\Article($db);
+        $contentTable = new \Joomla\CMS\Table\Content(\Joomla\CMS\Factory::getContainer()->get(\Joomla\Database\DatabaseInterface::class));
     }
 }

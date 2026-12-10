@@ -631,10 +631,13 @@ return static function (RectorConfig $rectorConfig): void {
 
 Replaces `Table::getInstance($type)` static calls with direct class instantiation. In Joomla 5, `Table::getInstance()` is deprecated in favour of injecting a `$db` instance and calling `new TableClass($db)` directly.
 
-The replacement class FQN is resolved as follows:
+The type is normalised the same way `Table::getInstance()` does it (invalid characters are stripped and the first letter is upper-cased, so `'content'` becomes `Content`). The replacement class FQN is then resolved as follows:
 
 1. If `component_namespace` is configured and the component-specific table class `<component_namespace>\Administrator\Table\<Type>Table` can be found (via PHPStan's `ReflectionProvider` — requires `autoloadPaths()`), that class is used.
-2. Otherwise the rule falls back to the core namespace `\Joomla\CMS\Table\<Type>`.
+2. Otherwise, if `\Joomla\CMS\Table\<Type>` is a concrete core table class, that class is used with its declared casing (e.g. `'menutype'` becomes `MenuType`). The class is looked up via the `ReflectionProvider`; when Joomla is not autoloadable, a built-in list of the Joomla 5 core table classes is used instead.
+3. Otherwise (e.g. a legacy `JTable<Type>` class loaded from a table include path) the call is left unchanged.
+
+The table receives the same database object `Table::getInstance()` would have used: the `'dbo'` entry of a literal config array passed as third argument, otherwise `\Joomla\CMS\Factory::getContainer()->get(\Joomla\Database\DatabaseInterface::class)` inlined as constructor argument. No `$db` variable is introduced, so an existing `$db` in scope is never overwritten.
 
 Only assignment expressions of the form `$var = Table::getInstance('Type')` are handled. Non-assignment contexts (return statements, conditions, chained calls) are left untouched. If the optional second argument (the legacy class prefix) is present, it must be `'JTable'` — any other prefix cannot be reliably resolved and is therefore skipped.
 
@@ -663,8 +666,7 @@ class MyModel
 {
     public function getContentTable(): void
     {
-        $db = \Joomla\CMS\Factory::getDbo();
-        $table = new \Joomla\CMS\Table\Content($db);
+        $table = new \Joomla\CMS\Table\Content(\Joomla\CMS\Factory::getContainer()->get(\Joomla\Database\DatabaseInterface::class));
     }
 }
 ```
@@ -678,8 +680,7 @@ $table = \Joomla\CMS\Table\Table::getInstance('Article');
 
 ```php
 // After (with component_namespace = 'Acme\Component\Example' and ArticleTable exists)
-$db = \Joomla\CMS\Factory::getDbo();
-$table = new \Acme\Component\Example\Administrator\Table\ArticleTable($db);
+$table = new \Acme\Component\Example\Administrator\Table\ArticleTable(\Joomla\CMS\Factory::getContainer()->get(\Joomla\Database\DatabaseInterface::class));
 ```
 
 The `JTable` default prefix is also accepted:
@@ -691,19 +692,32 @@ $table = Table::getInstance('User', 'JTable');
 
 ```php
 // After
-$db = \Joomla\CMS\Factory::getDbo();
-$table = new \Joomla\CMS\Table\User($db);
+$table = new \Joomla\CMS\Table\User(\Joomla\CMS\Factory::getContainer()->get(\Joomla\Database\DatabaseInterface::class));
+```
+
+A database object passed via the config array is used as constructor argument:
+
+```php
+// Before
+$table = Table::getInstance('Content', 'JTable', ['dbo' => $externalDb]);
+```
+
+```php
+// After
+$table = new \Joomla\CMS\Table\Content($externalDb);
 ```
 
 ### What is NOT changed
 
 - Calls where the type argument is not a string literal (dynamic types cannot be resolved).
 - Calls with a non-`JTable` second argument (custom prefix — class name cannot be reliably derived).
+- Calls whose type does not resolve to a component table class or a concrete core table class.
+- Calls whose third argument (config) is not an array literal with string keys (the `'dbo'` entry cannot be determined).
 - Non-assignment contexts (`return Table::getInstance(...)`, conditions, method-chain bases).
 
 ### Configuration
 
-The rule accepts an optional `component_namespace` parameter. Without it the rule always uses the core `\Joomla\CMS\Table\<Type>` fallback.
+The rule accepts an optional `component_namespace` parameter. Without it the rule only converts calls for core `\Joomla\CMS\Table\<Type>` classes.
 
 ```php
 // rector.php
