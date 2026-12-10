@@ -17,8 +17,10 @@ use PhpParser\Node\Expr\FuncCall;
 use PhpParser\Node\Name;
 use PhpParser\Node\Name\FullyQualified;
 use PhpParser\Node\Stmt;
+use PhpParser\Node\Stmt\ClassLike;
 use PhpParser\Node\Stmt\Declare_;
 use PhpParser\Node\Stmt\Namespace_;
+use PhpParser\NodeFinder;
 use PhpParser\NodeTraverser;
 use PhpParser\NodeVisitorAbstract;
 
@@ -30,7 +32,9 @@ use PhpParser\NodeVisitorAbstract;
  *
  * - fully qualifies every class name that resolved to the global namespace (`\JFactory`, `\Exception`);
  *   names imported with `use` keep working inside the namespace and are left alone, and unqualified
- *   function and constant names fall back to the global namespace at runtime, so they are left alone too;
+ *   function and constant names fall back to the global namespace at runtime, so they are left alone too.
+ *   Classes declared in the file itself move into the namespace with it, so names referring to them stay
+ *   unqualified;
  * - keeps leading `declare(...)` statements (e.g. `declare(strict_types=1);`) in front of the namespace,
  *   where PHP requires them to be.
  *
@@ -88,12 +92,24 @@ final class NamespaceWrapper
      */
     private static function qualifyGlobalClassNames(array $stmts): array
     {
-        $visitor = new class (self::SKIP_ATTRIBUTE) extends NodeVisitorAbstract {
+        // Classes, interfaces, traits and enums declared in the file move into the namespace as well
+        $localClassNames = [];
+
+        foreach ((new NodeFinder())->findInstanceOf($stmts, ClassLike::class) as $classLike) {
+            if ($classLike->name !== null) {
+                $localClassNames[$classLike->name->toLowerString()] = true;
+            }
+        }
+
+        $visitor = new class (self::SKIP_ATTRIBUTE, $localClassNames) extends NodeVisitorAbstract {
             private const DROPPED_ATTRIBUTES = [
                 'origNode', 'originalName', 'startTokenPos', 'endTokenPos', 'startFilePos', 'endFilePos',
             ];
 
-            public function __construct(private readonly string $skipAttribute)
+            /**
+             * @param   array<string, true>  $localClassNames  Lowercase names of the classes declared in the file
+             */
+            public function __construct(private readonly string $skipAttribute, private readonly array $localClassNames)
             {
             }
 
@@ -114,7 +130,8 @@ final class NamespaceWrapper
 
                 $writtenName = $this->writtenName($node);
 
-                if ($writtenName->isFullyQualified() || $writtenName->isSpecialClassName()) {
+                if ($writtenName->isFullyQualified() || $writtenName->isSpecialClassName()
+                    || ($writtenName->isUnqualified() && isset($this->localClassNames[$writtenName->toLowerString()]))) {
                     return null;
                 }
 
