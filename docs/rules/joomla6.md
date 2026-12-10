@@ -875,19 +875,19 @@ if ($this->countModules('sidebar-left') && $this->countModules('sidebar-right'))
 $count = $this->countModules('top-a') + $this->countModules('top-b');
 ```
 
-`and` and `or` produce the boolean form, `+` the sum. Operators are matched case insensitively and repeated whitespace is tolerated, so `'a  AND  b'` is parsed correctly.
+`and` and `or` produce the boolean form (`&&`, `||`), `+` the sum. The other Joomla 3 operators are translated one to one: `xor`, `-`, `*`, `/`, `==`, `!=`/`<>`, `<`, `>`, `<=`, `>=` (e.g. `'a xor b'` becomes `$this->countModules('a') xor $this->countModules('b')`). Operators are matched case insensitively and repeated whitespace is tolerated, so `'a  AND  b'` is parsed correctly. Apart from `+`, operators need whitespace around them, as in Joomla 3, so a hyphenated position such as `'top-a'` is not split.
 
 ### What is NOT changed
 
 - Calls with a plain position name and no operator — already the supported form.
 - Calls that already pass a second argument.
 - Calls whose first argument is not a string literal.
-- Expressions with mixed operators (`'a and b or c'`) or parentheses. The intended precedence is not recoverable, so these are skipped.
-- Calls on a receiver whose type does not resolve to an `HtmlDocument`. `$this` is accepted at file scope, where a template has no class for PHPStan to work from, but rejected inside an unrelated class that happens to have its own `countModules()`.
+- Expressions with mixed operators (`'a and b or c'`), parentheses, or a chained comparison (`'a < b < c'`). The intended precedence is not recoverable, so the call is left as it is, but the statement is marked with `// TODO jrector: countModules() no longer evaluates expressions in Joomla 6 — split this into one call per position`.
+- Calls on a receiver whose type does not resolve to an `HtmlDocument` or the base `Document`. The base `Document` (`Factory::getDocument()`, a view's `$this->document`) is accepted because `countModules()` only exists on `HtmlDocument`. `$this` is accepted at file scope, where a template has no class for PHPStan to work from, but rejected inside an unrelated class that happens to have its own `countModules()`.
 
 ### Manual follow-up
 
-- Skipped mixed expressions have to be resolved by hand, making the intended precedence explicit with parentheses.
+- Statements marked with the `TODO jrector: countModules()` comment have to be resolved by hand, making the intended precedence explicit with parentheses.
 
 ### Configuration
 

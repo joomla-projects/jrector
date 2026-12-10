@@ -18,6 +18,11 @@ abstract class AbstractView implements DocumentAwareInterface
     }
 
     /**
+     * @var  \Joomla\CMS\Document\Document
+     */
+    public $document;
+
+    /**
      * Like the real AbstractView, get() is overridden to proxy to the model.
      */
     public function get($property, $default = null)
