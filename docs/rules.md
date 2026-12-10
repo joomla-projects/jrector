@@ -42,7 +42,7 @@ Both mechanisms are shared with the MVC rules:
 
 ## [Joomla 5](rules/joomla5.md)
 
-- [ApplicationInputPropertyRector](rules/joomla5.md#applicationinputpropertyrector) — Replaces `$app->input` with `$app->getInput()` where `$app` comes from `getApplication()`.
+- [ApplicationInputPropertyRector](rules/joomla5.md#applicationinputpropertyrector) — Replaces read accesses to `->input` on application objects (`getApplication()` results and application-typed expressions) with `->getInput()`.
 - [CurrentUserInterfaceGetUserRector](rules/joomla5.md#currentuserinterfacegetuserrector) — Replaces `Factory::getUser()` with `$this->getCurrentUser()` in classes implementing `CurrentUserInterface`.
 - [GetDboToGetDatabaseRector](rules/joomla5.md#getdbotogetdatabaserector) — Replaces `getDbo()` calls with `getDatabase()` in classes using the `DatabaseAwareTrait`.
 - [HtmlViewGetToModelGetRector](rules/joomla5.md#htmlviewgettomodelgetrector) — Replaces `$this->get('Items')` with `$model->getItems()` in `HtmlView` classes and adds a `@var` typehint.
