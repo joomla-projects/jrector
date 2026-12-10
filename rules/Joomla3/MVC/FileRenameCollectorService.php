@@ -11,6 +11,8 @@ declare(strict_types=1);
 
 namespace Joomla\Rector\Joomla3\MVC;
 
+use Joomla\Rector\FileSystem\DryRunDetector;
+
 /**
  * Collects pending file renames produced by namespace-migration rules and writes
  * a standalone rename.php script to the root of each affected project on shutdown.
@@ -19,6 +21,9 @@ namespace Joomla\Rector\Joomla3\MVC;
  * container). Each call to addRename() registers a source → destination pair
  * keyed by the project root directory. On destruction the service writes (or
  * overwrites) rename.php in every registered project root.
+ *
+ * Nothing is written during a --dry-run; the run reports the rename.php it would
+ * write, and the moves in it, instead.
  *
  * @since  1.0.0
  */
@@ -30,6 +35,17 @@ final class FileRenameCollectorService
      * @var array<string, array<string, string>>
      */
     private array $renames = [];
+
+    /**
+     * @param   bool|null  $dryRun  Only report what would be written instead of writing it. Null,
+     *                              the default, detects a Rector --dry-run from the command line.
+     *
+     * @since   1.0.0
+     */
+    public function __construct(
+        private readonly ?bool $dryRun = null,
+    ) {
+    }
 
     /**
      * Write rename.php files on service destruction.
@@ -110,6 +126,7 @@ final class FileRenameCollectorService
 
         $projectRoot = rtrim(str_replace('\\', '/', $projectRoot), '/');
         $entries     = [];
+        $moves       = [];
 
         foreach ($pairs as $oldAbsolute => $newAbsolute) {
             $oldAbsolute = str_replace('\\', '/', $oldAbsolute);
@@ -118,11 +135,19 @@ final class FileRenameCollectorService
             $relFrom = ltrim(substr($oldAbsolute, \strlen($projectRoot)), '/');
             $relTo   = ltrim(substr($newAbsolute, \strlen($projectRoot)), '/');
 
+            $moves[] = \sprintf("[jrector]   %s => %s\n", $relFrom, $relTo);
+
             $entries[] = \sprintf(
                 "    %-60s => %s,",
                 var_export($relFrom, true),
                 var_export($relTo, true)
             );
+        }
+
+        if ($this->dryRun ?? DryRunDetector::isDryRun()) {
+            echo \sprintf("[jrector] would write %s/rename.php\n", $projectRoot) . implode('', $moves);
+
+            return;
         }
 
         $entriesCode = implode("\n", $entries);

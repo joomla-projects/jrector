@@ -9,8 +9,12 @@
 
 namespace Joomla\Rector\Joomla3\MVC;
 
+use Joomla\Rector\FileSystem\DryRunDetector;
+
 /**
  * Automatically save the renamed classes, sorted by component side (admin, site).
+ *
+ * Nothing is written during a --dry-run; the run reports the _classmap.json it would write instead.
  */
 final class RenamedClassHandlerService
 {
@@ -34,15 +38,26 @@ final class RenamedClassHandlerService
     ];
 
     /**
+     * Whether to only report instead of writing; null detects a Rector --dry-run.
+     *
+     * @since 1.0.0
+     * @var   bool|null
+     */
+    private $dryRun;
+
+    /**
      * Public constructor
      *
-     * @param   string  $directory  The directory of the _classmap.json file
+     * @param   string     $directory  The directory of the _classmap.json file
+     * @param   bool|null  $dryRun     Only report what would be written instead of writing it. Null,
+     *                                 the default, detects a Rector --dry-run from the command line.
      *
      * @since   1.0.0
      */
-    public function __construct(string $directory)
+    public function __construct(string $directory, ?bool $dryRun = null)
     {
         $this->directory = $directory;
+        $this->dryRun    = $dryRun;
 
         $this->load();
     }
@@ -178,6 +193,16 @@ final class RenamedClassHandlerService
     private function save()
     {
         $filePath = $this->directory . '/_classmap.json';
+
+        if ($this->dryRun ?? DryRunDetector::isDryRun()) {
+            $count = \count($this->map['site'] ?? []) + \count($this->map['admin'] ?? []);
+
+            if ($count > 0) {
+                echo \sprintf("[jrector] would write %s (%d classes)\n", str_replace('\\', '/', $filePath), $count);
+            }
+
+            return;
+        }
 
         if (is_file($filePath)) {
             $contents = file_get_contents($filePath);
