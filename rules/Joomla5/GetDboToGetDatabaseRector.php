@@ -13,12 +13,17 @@ declare(strict_types=1);
 namespace Joomla\Rector\Joomla5;
 
 use PhpParser\Node;
+use PhpParser\Node\Expr\ArrowFunction;
+use PhpParser\Node\Expr\Closure;
 use PhpParser\Node\Expr\MethodCall;
 use PhpParser\Node\Expr\StaticCall;
 use PhpParser\Node\Expr\Variable;
 use PhpParser\Node\Identifier;
 use PhpParser\Node\Name;
 use PhpParser\Node\Stmt\Class_;
+use PhpParser\Node\Stmt\ClassLike;
+use PhpParser\Node\Stmt\Function_;
+use PhpParser\NodeVisitor;
 use PHPStan\Reflection\ReflectionProvider;
 use Rector\Rector\AbstractRector;
 use Symplify\RuleDocGenerator\ValueObject\CodeSample\CodeSample;
@@ -31,6 +36,10 @@ use Symplify\RuleDocGenerator\ValueObject\RuleDefinition;
  *   $this->getDbo()       → $this->getDatabase()
  *   Factory::getDbo()     → $this->getDatabase()
  *   JFactory::getDbo()    → $this->getDatabase()
+ *
+ * Calls are left untouched where $this->getDatabase() would be invalid or fail:
+ * static methods, static closures / arrow functions, nested functions,
+ * anonymous classes, and constructors (the database is not injected yet).
  *
  * @since  1.0.0
  * @see    \Joomla\Rector\Tests\Joomla5\GetDboToGetDatabaseRector\GetDboToGetDatabaseRectorTest
@@ -93,15 +102,31 @@ CODE_SAMPLE
 
         $hasChanged = false;
 
-        $this->traverseNodesWithCallable($node->stmts, function (Node $subNode) use (&$hasChanged): ?Node {
-            if (!$this->isGetDboCall($subNode)) {
-                return null;
+        foreach ($node->getMethods() as $classMethod) {
+            // No $this in static methods; in constructors the database is not injected yet
+            if ($classMethod->isStatic() || $this->isName($classMethod, '__construct') || $classMethod->stmts === null) {
+                continue;
             }
 
-            $hasChanged = true;
+            $this->traverseNodesWithCallable($classMethod->stmts, function (Node $subNode) use (&$hasChanged): int|Node|null {
+                // Contexts where $this is unavailable or refers to another object
+                if (
+                    $subNode instanceof ClassLike
+                    || $subNode instanceof Function_
+                    || (($subNode instanceof Closure || $subNode instanceof ArrowFunction) && $subNode->static)
+                ) {
+                    return NodeVisitor::DONT_TRAVERSE_CHILDREN;
+                }
 
-            return new MethodCall(new Variable('this'), 'getDatabase');
-        });
+                if (!$this->isGetDboCall($subNode)) {
+                    return null;
+                }
+
+                $hasChanged = true;
+
+                return new MethodCall(new Variable('this'), 'getDatabase');
+            });
+        }
 
         return $hasChanged ? $node : null;
     }
@@ -174,6 +199,6 @@ CODE_SAMPLE
 
         $callerName = ltrim($node->class->toString(), '\\');
 
-        return $callerName == 'Joomla\CMS\Factory';
+        return $callerName === 'Joomla\CMS\Factory' || $callerName === 'JFactory';
     }
 }

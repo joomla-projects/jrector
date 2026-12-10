@@ -222,6 +222,8 @@ Replaces deprecated `getDbo()` calls with `getDatabase()` in classes that use `\
 | `Factory::getDbo()` | `$this->getDatabase()` |
 | `JFactory::getDbo()` | `$this->getDatabase()` |
 
+Calls are left untouched where `$this->getDatabase()` would be invalid or fail: static methods, `static` closures and arrow functions, nested functions, anonymous classes (where `$this` is a different object), and constructors (the database is not injected yet at that point, e.g. `parent::__construct('#__example', 'id', Factory::getDbo())` in a `Table` subclass).
+
 The rule uses PHPStan's `ReflectionProvider` with `getTraits(true)` to detect trait usage across the full inheritance chain, so the Joomla class hierarchy must be available via `autoloadPaths()`.
 
 ### Before / After
