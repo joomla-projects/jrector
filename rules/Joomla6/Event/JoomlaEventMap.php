@@ -62,6 +62,16 @@ final class JoomlaEventMap
      * @var array<class-string, array{order: string[], getters: array<string, string>, resultAware: bool}>
      */
     public const DEFAULT_EVENT_ARGUMENT_MAP = [
+        'Joomla\\CMS\\Event\\ActionLog\\AfterLogExportEvent' => [
+            'order'       => [],
+            'getters'     => [],
+            'resultAware' => false,
+        ],
+        'Joomla\\CMS\\Event\\ActionLog\\AfterLogPurgeEvent' => [
+            'order'       => [],
+            'getters'     => [],
+            'resultAware' => false,
+        ],
         'Joomla\\CMS\\Event\\AfterExtensionBootEvent' => [
             'order'       => [],
             'getters'     => ['type' => 'getExtensionType', 'extensionName' => 'getExtensionName', 'container' => 'getContainer'],
@@ -242,6 +252,16 @@ final class JoomlaEventMap
             'getters'     => ['subject' => 'getField', 'context' => 'getContext', 'item' => 'getItem'],
             'resultAware' => false,
         ],
+        'Joomla\\CMS\\Event\\CustomFields\\CustomFieldsEvent' => [
+            'order'       => [],
+            'getters'     => [],
+            'resultAware' => false,
+        ],
+        'Joomla\\CMS\\Event\\CustomFields\\GetTypesEvent' => [
+            'order'       => [],
+            'getters'     => [],
+            'resultAware' => true,
+        ],
         'Joomla\\CMS\\Event\\CustomFields\\PrepareDomEvent' => [
             'order'       => ['subject', 'fieldset', 'form'],
             'getters'     => ['subject' => 'getField', 'fieldset' => 'getFieldset', 'form' => 'getForm'],
@@ -265,6 +285,16 @@ final class JoomlaEventMap
         'Joomla\\CMS\\Event\\ErrorEvent' => [
             'order'       => [],
             'getters'     => ['application' => 'getApplication', 'subject' => 'getError'],
+            'resultAware' => false,
+        ],
+        'Joomla\\CMS\\Event\\Extension\\AbstractExtensionEvent' => [
+            'order'       => [],
+            'getters'     => [],
+            'resultAware' => false,
+        ],
+        'Joomla\\CMS\\Event\\Extension\\AbstractJoomlaUpdateEvent' => [
+            'order'       => [],
+            'getters'     => [],
             'resultAware' => false,
         ],
         'Joomla\\CMS\\Event\\Extension\\AfterInstallEvent' => [
@@ -292,6 +322,16 @@ final class JoomlaEventMap
             'getters'     => ['method' => 'getMethod', 'type' => 'getType', 'manifest' => 'getManifest', 'extension' => 'getExtension'],
             'resultAware' => false,
         ],
+        'Joomla\\CMS\\Event\\Extension\\BeforeJoomlaAutoupdateEvent' => [
+            'order'       => [],
+            'getters'     => [],
+            'resultAware' => false,
+        ],
+        'Joomla\\CMS\\Event\\Extension\\BeforeJoomlaUpdateEvent' => [
+            'order'       => [],
+            'getters'     => [],
+            'resultAware' => false,
+        ],
         'Joomla\\CMS\\Event\\Extension\\BeforeUninstallEvent' => [
             'order'       => ['eid'],
             'getters'     => ['eid' => 'getEid'],
@@ -300,6 +340,16 @@ final class JoomlaEventMap
         'Joomla\\CMS\\Event\\Extension\\BeforeUpdateEvent' => [
             'order'       => ['type', 'manifest'],
             'getters'     => ['type' => 'getType', 'manifest' => 'getManifest'],
+            'resultAware' => false,
+        ],
+        'Joomla\\CMS\\Event\\Finder\\AbstractFinderEvent' => [
+            'order'       => [],
+            'getters'     => [],
+            'resultAware' => false,
+        ],
+        'Joomla\\CMS\\Event\\Finder\\AfterCategoryChangeStateEvent' => [
+            'order'       => ['context', 'subject', 'value'],
+            'getters'     => ['context' => 'getContext', 'subject' => 'getPks', 'value' => 'getValue'],
             'resultAware' => false,
         ],
         'Joomla\\CMS\\Event\\Finder\\AfterChangeStateEvent' => [
@@ -317,9 +367,24 @@ final class JoomlaEventMap
             'getters'     => ['context' => 'getContext', 'subject' => 'getItem', 'isNew' => 'getIsNew', 'data' => 'getData'],
             'resultAware' => false,
         ],
+        'Joomla\\CMS\\Event\\Finder\\BeforeIndexEvent' => [
+            'order'       => [],
+            'getters'     => [],
+            'resultAware' => false,
+        ],
         'Joomla\\CMS\\Event\\Finder\\BeforeSaveEvent' => [
             'order'       => ['context', 'subject', 'isNew'],
             'getters'     => ['context' => 'getContext', 'subject' => 'getItem', 'isNew' => 'getIsNew', 'data' => 'getData'],
+            'resultAware' => false,
+        ],
+        'Joomla\\CMS\\Event\\Finder\\BuildIndexEvent' => [
+            'order'       => [],
+            'getters'     => [],
+            'resultAware' => false,
+        ],
+        'Joomla\\CMS\\Event\\Finder\\GarbageCollectionEvent' => [
+            'order'       => [],
+            'getters'     => [],
             'resultAware' => false,
         ],
         'Joomla\\CMS\\Event\\Finder\\PrepareContentEvent' => [
@@ -331,6 +396,16 @@ final class JoomlaEventMap
             'order'       => ['subject', 'query'],
             'getters'     => ['subject' => 'getItem', 'query' => 'getQuery'],
             'resultAware' => false,
+        ],
+        'Joomla\\CMS\\Event\\Finder\\StartIndexEvent' => [
+            'order'       => [],
+            'getters'     => [],
+            'resultAware' => false,
+        ],
+        'Joomla\\CMS\\Event\\Installer\\AddInstallationTabEvent' => [
+            'order'       => [],
+            'getters'     => [],
+            'resultAware' => true,
         ],
         'Joomla\\CMS\\Event\\Installer\\AfterInstallerEvent' => [
             'order'       => ['subject', 'package', 'installer', 'installerResult', 'message'],
@@ -410,6 +485,11 @@ final class JoomlaEventMap
         'Joomla\\CMS\\Event\\Model\\AfterSaveEvent' => [
             'order'       => ['context', 'subject', 'isNew', 'data'],
             'getters'     => ['context' => 'getContext', 'subject' => 'getItem', 'isNew' => 'getIsNew', 'data' => 'getData'],
+            'resultAware' => false,
+        ],
+        'Joomla\\CMS\\Event\\Model\\BeforeBatchEvent' => [
+            'order'       => [],
+            'getters'     => [],
             'resultAware' => false,
         ],
         'Joomla\\CMS\\Event\\Model\\BeforeChangeStateEvent' => [
@@ -497,6 +577,11 @@ final class JoomlaEventMap
             'getters'     => ['subject' => 'getModule', 'attributes' => 'getAttributes'],
             'resultAware' => false,
         ],
+        'Joomla\\CMS\\Event\\Module\\ModuleEvent' => [
+            'order'       => [],
+            'getters'     => [],
+            'resultAware' => false,
+        ],
         'Joomla\\CMS\\Event\\Module\\ModuleListEvent' => [
             'order'       => ['modules'],
             'getters'     => ['modules' => 'getModules'],
@@ -511,6 +596,66 @@ final class JoomlaEventMap
             'order'       => ['subject', 'attributes'],
             'getters'     => ['subject' => 'getModule', 'attributes' => 'getAttributes'],
             'resultAware' => false,
+        ],
+        'Joomla\\CMS\\Event\\MultiFactor\\BeforeDisplayMethods' => [
+            'order'       => [],
+            'getters'     => [],
+            'resultAware' => true,
+        ],
+        'Joomla\\CMS\\Event\\MultiFactor\\Callback' => [
+            'order'       => [],
+            'getters'     => [],
+            'resultAware' => false,
+        ],
+        'Joomla\\CMS\\Event\\MultiFactor\\Captive' => [
+            'order'       => [],
+            'getters'     => [],
+            'resultAware' => true,
+        ],
+        'Joomla\\CMS\\Event\\MultiFactor\\GetMethod' => [
+            'order'       => [],
+            'getters'     => [],
+            'resultAware' => true,
+        ],
+        'Joomla\\CMS\\Event\\MultiFactor\\GetSetup' => [
+            'order'       => [],
+            'getters'     => [],
+            'resultAware' => true,
+        ],
+        'Joomla\\CMS\\Event\\MultiFactor\\NotifyActionLog' => [
+            'order'       => [],
+            'getters'     => [],
+            'resultAware' => false,
+        ],
+        'Joomla\\CMS\\Event\\MultiFactor\\SaveSetup' => [
+            'order'       => [],
+            'getters'     => [],
+            'resultAware' => true,
+        ],
+        'Joomla\\CMS\\Event\\MultiFactor\\Validate' => [
+            'order'       => [],
+            'getters'     => [],
+            'resultAware' => true,
+        ],
+        'Joomla\\CMS\\Event\\PageCache\\GetKeyEvent' => [
+            'order'       => [],
+            'getters'     => [],
+            'resultAware' => true,
+        ],
+        'Joomla\\CMS\\Event\\PageCache\\IsExcludedEvent' => [
+            'order'       => [],
+            'getters'     => [],
+            'resultAware' => true,
+        ],
+        'Joomla\\CMS\\Event\\PageCache\\PageCacheEvent' => [
+            'order'       => [],
+            'getters'     => [],
+            'resultAware' => false,
+        ],
+        'Joomla\\CMS\\Event\\PageCache\\SetCachingEvent' => [
+            'order'       => [],
+            'getters'     => [],
+            'resultAware' => true,
         ],
         'Joomla\\CMS\\Event\\Plugin\\AjaxEvent' => [
             'order'       => [],
@@ -542,6 +687,41 @@ final class JoomlaEventMap
             'getters'     => ['context' => 'getContext'],
             'resultAware' => true,
         ],
+        'Joomla\\CMS\\Event\\Plugin\\System\\Webauthn\\Ajax' => [
+            'order'       => [],
+            'getters'     => [],
+            'resultAware' => false,
+        ],
+        'Joomla\\CMS\\Event\\Plugin\\System\\Webauthn\\AjaxChallenge' => [
+            'order'       => [],
+            'getters'     => [],
+            'resultAware' => true,
+        ],
+        'Joomla\\CMS\\Event\\Plugin\\System\\Webauthn\\AjaxCreate' => [
+            'order'       => [],
+            'getters'     => [],
+            'resultAware' => true,
+        ],
+        'Joomla\\CMS\\Event\\Plugin\\System\\Webauthn\\AjaxDelete' => [
+            'order'       => [],
+            'getters'     => [],
+            'resultAware' => true,
+        ],
+        'Joomla\\CMS\\Event\\Plugin\\System\\Webauthn\\AjaxInitCreate' => [
+            'order'       => [],
+            'getters'     => [],
+            'resultAware' => true,
+        ],
+        'Joomla\\CMS\\Event\\Plugin\\System\\Webauthn\\AjaxLogin' => [
+            'order'       => [],
+            'getters'     => [],
+            'resultAware' => false,
+        ],
+        'Joomla\\CMS\\Event\\Plugin\\System\\Webauthn\\AjaxSaveLabel' => [
+            'order'       => [],
+            'getters'     => [],
+            'resultAware' => true,
+        ],
         'Joomla\\CMS\\Event\\Privacy\\CanRemoveDataEvent' => [
             'order'       => ['subject', 'user'],
             'getters'     => ['subject' => 'getRequest', 'user' => 'getUser'],
@@ -552,14 +732,169 @@ final class JoomlaEventMap
             'getters'     => ['subject' => 'getPolicyInfo'],
             'resultAware' => false,
         ],
+        'Joomla\\CMS\\Event\\Privacy\\CollectCapabilitiesEvent' => [
+            'order'       => [],
+            'getters'     => [],
+            'resultAware' => true,
+        ],
         'Joomla\\CMS\\Event\\Privacy\\ExportRequestEvent' => [
             'order'       => ['subject', 'user'],
             'getters'     => ['subject' => 'getRequest', 'user' => 'getUser'],
             'resultAware' => true,
         ],
+        'Joomla\\CMS\\Event\\Privacy\\PrivacyEvent' => [
+            'order'       => [],
+            'getters'     => [],
+            'resultAware' => false,
+        ],
         'Joomla\\CMS\\Event\\Privacy\\RemoveDataEvent' => [
             'order'       => ['subject', 'user'],
             'getters'     => ['subject' => 'getRequest', 'user' => 'getUser'],
+            'resultAware' => false,
+        ],
+        'Joomla\\CMS\\Event\\QuickIcon\\GetIconEvent' => [
+            'order'       => [],
+            'getters'     => [],
+            'resultAware' => true,
+        ],
+        'Joomla\\CMS\\Event\\SampleData\\GetOverviewEvent' => [
+            'order'       => [],
+            'getters'     => [],
+            'resultAware' => true,
+        ],
+        'Joomla\\CMS\\Event\\SampleData\\SampleDataEvent' => [
+            'order'       => [],
+            'getters'     => [],
+            'resultAware' => false,
+        ],
+        'Joomla\\CMS\\Event\\Table\\AbstractEvent' => [
+            'order'       => [],
+            'getters'     => [],
+            'resultAware' => false,
+        ],
+        'Joomla\\CMS\\Event\\Table\\AfterBindEvent' => [
+            'order'       => [],
+            'getters'     => [],
+            'resultAware' => false,
+        ],
+        'Joomla\\CMS\\Event\\Table\\AfterCheckinEvent' => [
+            'order'       => [],
+            'getters'     => [],
+            'resultAware' => false,
+        ],
+        'Joomla\\CMS\\Event\\Table\\AfterCheckoutEvent' => [
+            'order'       => [],
+            'getters'     => [],
+            'resultAware' => false,
+        ],
+        'Joomla\\CMS\\Event\\Table\\AfterDeleteEvent' => [
+            'order'       => [],
+            'getters'     => [],
+            'resultAware' => false,
+        ],
+        'Joomla\\CMS\\Event\\Table\\AfterHitEvent' => [
+            'order'       => [],
+            'getters'     => [],
+            'resultAware' => false,
+        ],
+        'Joomla\\CMS\\Event\\Table\\AfterLoadEvent' => [
+            'order'       => [],
+            'getters'     => [],
+            'resultAware' => false,
+        ],
+        'Joomla\\CMS\\Event\\Table\\AfterMoveEvent' => [
+            'order'       => [],
+            'getters'     => [],
+            'resultAware' => false,
+        ],
+        'Joomla\\CMS\\Event\\Table\\AfterPublishEvent' => [
+            'order'       => [],
+            'getters'     => [],
+            'resultAware' => false,
+        ],
+        'Joomla\\CMS\\Event\\Table\\AfterReorderEvent' => [
+            'order'       => [],
+            'getters'     => [],
+            'resultAware' => false,
+        ],
+        'Joomla\\CMS\\Event\\Table\\AfterResetEvent' => [
+            'order'       => [],
+            'getters'     => [],
+            'resultAware' => false,
+        ],
+        'Joomla\\CMS\\Event\\Table\\AfterStoreEvent' => [
+            'order'       => [],
+            'getters'     => [],
+            'resultAware' => false,
+        ],
+        'Joomla\\CMS\\Event\\Table\\BeforeBindEvent' => [
+            'order'       => [],
+            'getters'     => [],
+            'resultAware' => false,
+        ],
+        'Joomla\\CMS\\Event\\Table\\BeforeCheckinEvent' => [
+            'order'       => [],
+            'getters'     => [],
+            'resultAware' => false,
+        ],
+        'Joomla\\CMS\\Event\\Table\\BeforeCheckoutEvent' => [
+            'order'       => [],
+            'getters'     => [],
+            'resultAware' => false,
+        ],
+        'Joomla\\CMS\\Event\\Table\\BeforeDeleteEvent' => [
+            'order'       => [],
+            'getters'     => [],
+            'resultAware' => false,
+        ],
+        'Joomla\\CMS\\Event\\Table\\BeforeHitEvent' => [
+            'order'       => [],
+            'getters'     => [],
+            'resultAware' => false,
+        ],
+        'Joomla\\CMS\\Event\\Table\\BeforeLoadEvent' => [
+            'order'       => [],
+            'getters'     => [],
+            'resultAware' => false,
+        ],
+        'Joomla\\CMS\\Event\\Table\\BeforeMoveEvent' => [
+            'order'       => [],
+            'getters'     => [],
+            'resultAware' => false,
+        ],
+        'Joomla\\CMS\\Event\\Table\\BeforePublishEvent' => [
+            'order'       => [],
+            'getters'     => [],
+            'resultAware' => false,
+        ],
+        'Joomla\\CMS\\Event\\Table\\BeforeReorderEvent' => [
+            'order'       => [],
+            'getters'     => [],
+            'resultAware' => false,
+        ],
+        'Joomla\\CMS\\Event\\Table\\BeforeResetEvent' => [
+            'order'       => [],
+            'getters'     => [],
+            'resultAware' => false,
+        ],
+        'Joomla\\CMS\\Event\\Table\\BeforeStoreEvent' => [
+            'order'       => [],
+            'getters'     => [],
+            'resultAware' => false,
+        ],
+        'Joomla\\CMS\\Event\\Table\\CheckEvent' => [
+            'order'       => [],
+            'getters'     => [],
+            'resultAware' => false,
+        ],
+        'Joomla\\CMS\\Event\\Table\\ObjectCreateEvent' => [
+            'order'       => [],
+            'getters'     => [],
+            'resultAware' => false,
+        ],
+        'Joomla\\CMS\\Event\\Table\\SetNewTagsEvent' => [
+            'order'       => [],
+            'getters'     => [],
             'resultAware' => false,
         ],
         'Joomla\\CMS\\Event\\User\\AbstractDeleteEvent' => [
@@ -682,6 +1017,11 @@ final class JoomlaEventMap
             'getters'     => ['subject' => 'getParameters', 'options' => 'getOptions'],
             'resultAware' => false,
         ],
+        'Joomla\\CMS\\Event\\User\\UserEvent' => [
+            'order'       => [],
+            'getters'     => [],
+            'resultAware' => false,
+        ],
         'Joomla\\CMS\\Event\\User\\UserGroupAfterDeleteEvent' => [
             'order'       => [],
             'getters'     => ['context' => 'getContext', 'subject' => 'getItem'],
@@ -692,9 +1032,34 @@ final class JoomlaEventMap
             'getters'     => ['context' => 'getContext', 'subject' => 'getItem'],
             'resultAware' => true,
         ],
+        'Joomla\\CMS\\Event\\View\\DisplayEvent' => [
+            'order'       => [],
+            'getters'     => [],
+            'resultAware' => false,
+        ],
+        'Joomla\\CMS\\Event\\WebAsset\\AbstractEvent' => [
+            'order'       => [],
+            'getters'     => [],
+            'resultAware' => false,
+        ],
         'Joomla\\CMS\\Event\\WebAsset\\WebAssetRegistryAssetChanged' => [
             'order'       => [],
             'getters'     => ['asset' => 'getAsset', 'assetType' => 'getAssetType', 'change' => 'getChange'],
+            'resultAware' => false,
+        ],
+        'Joomla\\CMS\\Event\\Workflow\\AbstractEvent' => [
+            'order'       => [],
+            'getters'     => [],
+            'resultAware' => false,
+        ],
+        'Joomla\\CMS\\Event\\Workflow\\WorkflowFunctionalityUsedEvent' => [
+            'order'       => [],
+            'getters'     => [],
+            'resultAware' => false,
+        ],
+        'Joomla\\CMS\\Event\\Workflow\\WorkflowTransitionEvent' => [
+            'order'       => [],
+            'getters'     => [],
             'resultAware' => false,
         ],
     ];
@@ -705,7 +1070,7 @@ final class JoomlaEventMap
      * Maps a Joomla core event name onto its concrete event class.
      *
      * Taken from CoreEventAware::$eventNameToConcreteClass, reduced to the events whose
-     * arguments are known in DEFAULT_EVENT_ARGUMENT_MAP.
+     * class is listed in DEFAULT_EVENT_ARGUMENT_MAP.
      *
      * Generated by tools/generate-event-argument-map.php from Joomla 6.1.1.
      * Do not edit by hand — re-run the generator instead.
@@ -718,10 +1083,13 @@ final class JoomlaEventMap
         'onAfterCleanModuleList'               => 'Joomla\\CMS\\Event\\Module\\AfterCleanModuleListEvent',
         'onAfterCompress'                      => 'Joomla\\CMS\\Event\\Application\\AfterCompressEvent',
         'onAfterDispatch'                      => 'Joomla\\CMS\\Event\\Application\\AfterDispatchEvent',
+        'onAfterDisplay'                       => 'Joomla\\CMS\\Event\\View\\DisplayEvent',
         'onAfterExecute'                       => 'Joomla\\CMS\\Event\\Application\\AfterExecuteEvent',
         'onAfterExtensionBoot'                 => 'Joomla\\CMS\\Event\\AfterExtensionBootEvent',
         'onAfterGetMenuTypeOptions'            => 'Joomla\\CMS\\Event\\Menu\\AfterGetMenuTypeOptionsEvent',
         'onAfterInitialise'                    => 'Joomla\\CMS\\Event\\Application\\AfterInitialiseEvent',
+        'onAfterLogExport'                     => 'Joomla\\CMS\\Event\\ActionLog\\AfterLogExportEvent',
+        'onAfterLogPurge'                      => 'Joomla\\CMS\\Event\\ActionLog\\AfterLogPurgeEvent',
         'onAfterModuleList'                    => 'Joomla\\CMS\\Event\\Module\\AfterModuleListEvent',
         'onAfterPurge'                         => 'Joomla\\CMS\\Event\\Cache\\AfterPurgeEvent',
         'onAfterRender'                        => 'Joomla\\CMS\\Event\\Application\\AfterRenderEvent',
@@ -732,12 +1100,16 @@ final class JoomlaEventMap
         'onApplicationAfterSave'               => 'Joomla\\CMS\\Event\\Application\\AfterSaveConfigurationEvent',
         'onApplicationBeforeSave'              => 'Joomla\\CMS\\Event\\Application\\BeforeSaveConfigurationEvent',
         'onBeforeApiRoute'                     => 'Joomla\\CMS\\Event\\Application\\BeforeApiRouteEvent',
+        'onBeforeBatch'                        => 'Joomla\\CMS\\Event\\Model\\BeforeBatchEvent',
         'onBeforeCompileHead'                  => 'Joomla\\CMS\\Event\\Application\\BeforeCompileHeadEvent',
+        'onBeforeDisplay'                      => 'Joomla\\CMS\\Event\\View\\DisplayEvent',
         'onBeforeExecute'                      => 'Joomla\\CMS\\Event\\Application\\BeforeExecuteEvent',
         'onBeforeExtensionBoot'                => 'Joomla\\CMS\\Event\\BeforeExtensionBootEvent',
+        'onBeforeIndex'                        => 'Joomla\\CMS\\Event\\Finder\\BeforeIndexEvent',
         'onBeforeRender'                       => 'Joomla\\CMS\\Event\\Application\\BeforeRenderEvent',
         'onBeforeRenderMenuItems'              => 'Joomla\\CMS\\Event\\Menu\\BeforeRenderMenuItemsViewEvent',
         'onBeforeRespond'                      => 'Joomla\\CMS\\Event\\Application\\BeforeRespondEvent',
+        'onBuildIndex'                         => 'Joomla\\CMS\\Event\\Finder\\BuildIndexEvent',
         'onCategoryChangeState'                => 'Joomla\\CMS\\Event\\Model\\AfterCategoryChangeStateEvent',
         'onContentAfterDelete'                 => 'Joomla\\CMS\\Event\\Model\\AfterDeleteEvent',
         'onContentAfterDisplay'                => 'Joomla\\CMS\\Event\\Content\\AfterDisplayEvent',
@@ -756,6 +1128,7 @@ final class JoomlaEventMap
         'onContentPrepareForm'                 => 'Joomla\\CMS\\Event\\Model\\PrepareFormEvent',
         'onCustomFieldsAfterPrepareField'      => 'Joomla\\CMS\\Event\\CustomFields\\AfterPrepareFieldEvent',
         'onCustomFieldsBeforePrepareField'     => 'Joomla\\CMS\\Event\\CustomFields\\BeforePrepareFieldEvent',
+        'onCustomFieldsGetTypes'               => 'Joomla\\CMS\\Event\\CustomFields\\GetTypesEvent',
         'onCustomFieldsPrepareDom'             => 'Joomla\\CMS\\Event\\CustomFields\\PrepareDomEvent',
         'onCustomFieldsPrepareField'           => 'Joomla\\CMS\\Event\\CustomFields\\PrepareFieldEvent',
         'onError'                              => 'Joomla\\CMS\\Event\\ErrorEvent',
@@ -772,28 +1145,65 @@ final class JoomlaEventMap
         'onFinderAfterDelete'                  => 'Joomla\\CMS\\Event\\Finder\\AfterDeleteEvent',
         'onFinderAfterSave'                    => 'Joomla\\CMS\\Event\\Finder\\AfterSaveEvent',
         'onFinderBeforeSave'                   => 'Joomla\\CMS\\Event\\Finder\\BeforeSaveEvent',
+        'onFinderCategoryChangeState'          => 'Joomla\\CMS\\Event\\Finder\\AfterCategoryChangeStateEvent',
         'onFinderChangeState'                  => 'Joomla\\CMS\\Event\\Finder\\AfterChangeStateEvent',
+        'onFinderGarbageCollection'            => 'Joomla\\CMS\\Event\\Finder\\GarbageCollectionEvent',
         'onFinderResult'                       => 'Joomla\\CMS\\Event\\Finder\\ResultEvent',
+        'onGetIcon'                            => 'Joomla\\CMS\\Event\\QuickIcon\\GetIconEvent',
         'onGetStatsData'                       => 'Joomla\\CMS\\Event\\Plugin\\System\\Stats\\GetStatsDataEvent',
+        'onInstallerAddInstallationTab'        => 'Joomla\\CMS\\Event\\Installer\\AddInstallationTabEvent',
         'onInstallerAfterInstaller'            => 'Joomla\\CMS\\Event\\Installer\\AfterInstallerEvent',
         'onInstallerBeforeInstallation'        => 'Joomla\\CMS\\Event\\Installer\\BeforeInstallationEvent',
         'onInstallerBeforeInstaller'           => 'Joomla\\CMS\\Event\\Installer\\BeforeInstallerEvent',
         'onInstallerBeforePackageDownload'     => 'Joomla\\CMS\\Event\\Installer\\BeforePackageDownloadEvent',
         'onJoomlaAfterUpdate'                  => 'Joomla\\CMS\\Event\\Extension\\AfterJoomlaUpdateEvent',
+        'onJoomlaBeforeAutoupdate'             => 'Joomla\\CMS\\Event\\Extension\\BeforeJoomlaAutoupdateEvent',
+        'onJoomlaBeforeUpdate'                 => 'Joomla\\CMS\\Event\\Extension\\BeforeJoomlaUpdateEvent',
         'onMailBeforeRendering'                => 'Joomla\\CMS\\Event\\Mail\\BeforeRenderingMailTemplateEvent',
+        'onPageCacheGetKey'                    => 'Joomla\\CMS\\Event\\PageCache\\GetKeyEvent',
+        'onPageCacheIsExcluded'                => 'Joomla\\CMS\\Event\\PageCache\\IsExcludedEvent',
+        'onPageCacheSetCaching'                => 'Joomla\\CMS\\Event\\PageCache\\SetCachingEvent',
         'onPrepareFinderContent'               => 'Joomla\\CMS\\Event\\Finder\\PrepareContentEvent',
         'onPrepareModuleList'                  => 'Joomla\\CMS\\Event\\Module\\PrepareModuleListEvent',
         'onPreprocessMenuItems'                => 'Joomla\\CMS\\Event\\Menu\\PreprocessMenuItemsEvent',
         'onPrivacyCanRemoveData'               => 'Joomla\\CMS\\Event\\Privacy\\CanRemoveDataEvent',
         'onPrivacyCheckPrivacyPolicyPublished' => 'Joomla\\CMS\\Event\\Privacy\\CheckPrivacyPolicyPublishedEvent',
+        'onPrivacyCollectAdminCapabilities'    => 'Joomla\\CMS\\Event\\Privacy\\CollectCapabilitiesEvent',
         'onPrivacyExportRequest'               => 'Joomla\\CMS\\Event\\Privacy\\ExportRequestEvent',
         'onPrivacyRemoveData'                  => 'Joomla\\CMS\\Event\\Privacy\\RemoveDataEvent',
         'onRenderModule'                       => 'Joomla\\CMS\\Event\\Module\\BeforeRenderModuleEvent',
+        'onSampledataGetOverview'              => 'Joomla\\CMS\\Event\\SampleData\\GetOverviewEvent',
         'onSchemaBeforeCompileHead'            => 'Joomla\\CMS\\Event\\Plugin\\System\\Schemaorg\\BeforeCompileHeadEvent',
         'onSchemaPrepareData'                  => 'Joomla\\CMS\\Event\\Plugin\\System\\Schemaorg\\PrepareDataEvent',
         'onSchemaPrepareForm'                  => 'Joomla\\CMS\\Event\\Plugin\\System\\Schemaorg\\PrepareFormEvent',
         'onSchemaPrepareSave'                  => 'Joomla\\CMS\\Event\\Plugin\\System\\Schemaorg\\PrepareSaveEvent',
+        'onStartIndex'                         => 'Joomla\\CMS\\Event\\Finder\\StartIndexEvent',
         'onSubmitContact'                      => 'Joomla\\CMS\\Event\\Contact\\SubmitContactEvent',
+        'onTableAfterBind'                     => 'Joomla\\CMS\\Event\\Table\\AfterBindEvent',
+        'onTableAfterCheckin'                  => 'Joomla\\CMS\\Event\\Table\\AfterCheckinEvent',
+        'onTableAfterCheckout'                 => 'Joomla\\CMS\\Event\\Table\\AfterCheckoutEvent',
+        'onTableAfterDelete'                   => 'Joomla\\CMS\\Event\\Table\\AfterDeleteEvent',
+        'onTableAfterHit'                      => 'Joomla\\CMS\\Event\\Table\\AfterHitEvent',
+        'onTableAfterLoad'                     => 'Joomla\\CMS\\Event\\Table\\AfterLoadEvent',
+        'onTableAfterMove'                     => 'Joomla\\CMS\\Event\\Table\\AfterMoveEvent',
+        'onTableAfterPublish'                  => 'Joomla\\CMS\\Event\\Table\\AfterPublishEvent',
+        'onTableAfterReorder'                  => 'Joomla\\CMS\\Event\\Table\\AfterReorderEvent',
+        'onTableAfterReset'                    => 'Joomla\\CMS\\Event\\Table\\AfterResetEvent',
+        'onTableAfterStore'                    => 'Joomla\\CMS\\Event\\Table\\AfterStoreEvent',
+        'onTableBeforeBind'                    => 'Joomla\\CMS\\Event\\Table\\BeforeBindEvent',
+        'onTableBeforeCheckin'                 => 'Joomla\\CMS\\Event\\Table\\BeforeCheckinEvent',
+        'onTableBeforeCheckout'                => 'Joomla\\CMS\\Event\\Table\\BeforeCheckoutEvent',
+        'onTableBeforeDelete'                  => 'Joomla\\CMS\\Event\\Table\\BeforeDeleteEvent',
+        'onTableBeforeHit'                     => 'Joomla\\CMS\\Event\\Table\\BeforeHitEvent',
+        'onTableBeforeLoad'                    => 'Joomla\\CMS\\Event\\Table\\BeforeLoadEvent',
+        'onTableBeforeMove'                    => 'Joomla\\CMS\\Event\\Table\\BeforeMoveEvent',
+        'onTableBeforePublish'                 => 'Joomla\\CMS\\Event\\Table\\BeforePublishEvent',
+        'onTableBeforeReorder'                 => 'Joomla\\CMS\\Event\\Table\\BeforeReorderEvent',
+        'onTableBeforeReset'                   => 'Joomla\\CMS\\Event\\Table\\BeforeResetEvent',
+        'onTableBeforeStore'                   => 'Joomla\\CMS\\Event\\Table\\BeforeStoreEvent',
+        'onTableCheck'                         => 'Joomla\\CMS\\Event\\Table\\CheckEvent',
+        'onTableObjectCreate'                  => 'Joomla\\CMS\\Event\\Table\\ObjectCreateEvent',
+        'onTableSetNewTags'                    => 'Joomla\\CMS\\Event\\Table\\SetNewTagsEvent',
         'onUserAfterDelete'                    => 'Joomla\\CMS\\Event\\User\\AfterDeleteEvent',
         'onUserAfterDeleteGroup'               => 'Joomla\\CMS\\Event\\Model\\AfterDeleteEvent',
         'onUserAfterLogin'                     => 'Joomla\\CMS\\Event\\User\\AfterLoginEvent',
@@ -818,6 +1228,9 @@ final class JoomlaEventMap
         'onUserLogout'                         => 'Joomla\\CMS\\Event\\User\\LogoutEvent',
         'onUserLogoutFailure'                  => 'Joomla\\CMS\\Event\\User\\LogoutFailureEvent',
         'onValidateContact'                    => 'Joomla\\CMS\\Event\\Contact\\ValidateContactEvent',
+        'onWorkflowAfterTransition'            => 'Joomla\\CMS\\Event\\Workflow\\WorkflowTransitionEvent',
+        'onWorkflowBeforeTransition'           => 'Joomla\\CMS\\Event\\Workflow\\WorkflowTransitionEvent',
+        'onWorkflowFunctionalityUsed'          => 'Joomla\\CMS\\Event\\Workflow\\WorkflowFunctionalityUsedEvent',
     ];
     // </generated:EVENT_NAME_MAP>
 
