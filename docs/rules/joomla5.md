@@ -543,52 +543,56 @@ return static function (RectorConfig $rectorConfig): void {
 
 **Class:** `Joomla\Rector\Joomla5\PluginSubscriberInterfaceRector`
 
-Adds `Joomla\Event\SubscriberInterface` to the `implements` list of plugin classes and inserts a generated `getSubscribedEvents()` method when both of the following are true:
+Adds `Joomla\Event\SubscriberInterface` to the `implements` list of plugin classes and inserts a generated `getSubscribedEvents()` method when all of the following are true:
 
 1. The class directly or indirectly extends `Joomla\CMS\Plugin\CMSPlugin`.
 2. The class does not yet implement `Joomla\Event\SubscriberInterface` (neither directly nor through inheritance).
+3. Every event handler already has the event object signature (see below).
 
-Joomla 4 used magic event method names (`onContentPrepare`, `onUserLogin`, …) discovered via reflection. Joomla 5 requires plugins to explicitly declare which events they subscribe to via `SubscriberInterface::getSubscribedEvents()`.
+Plugins without `SubscriberInterface` still work in Joomla 5 and 6: `CMSPlugin::registerListeners()` registers every public method whose name starts with `on` as a listener, and wraps handlers with the old signature in the legacy listener layer, which unpacks the event arguments and collects the return value. This layer is deprecated since Joomla 5.4 and will be removed in Joomla 7.0, so plugins should implement `SubscriberInterface`.
 
-The generated `getSubscribedEvents()` method returns one entry per public, non-static, non-magic method defined in the class body, using the method name as both the event name (key) and the handler name (value). Magic methods (`__construct`, `__destruct`, …) and static methods are excluded.
+Once a plugin implements `SubscriberInterface`, the legacy layer is no longer used: each handler is called with the event object as its only argument, and its return value is ignored. Adding the interface to a plugin with a handler like `onContentPrepare($context, &$article, $params, $page)` would therefore break it. The rule only converts a class when every handler is already safe to call that way:
+
+- exactly one parameter, typed (non-nullable) with an event class — a class implementing `Joomla\Event\EventInterface`, or one of the core event classes known to the Joomla 6 event map; or
+- no parameter and no return value (a `void` return type, or no `return <value>` in the body).
+
+The generated `getSubscribedEvents()` method returns one entry per handler, using the method name as both the event name (key) and the handler name (value). Handlers are found with the same condition the core uses — public methods whose name starts with `on` — so public helper methods are not subscribed. Handlers inherited from an intermediate base plugin class or pulled in through a trait are included, and must have the event signature as well. Methods declared in `CMSPlugin` itself are ignored.
 
 Direct extension of `CMSPlugin` is detected via the AST (no reflection needed). For classes that extend a custom intermediate plugin class, PHPStan's `ReflectionProvider` walks the full parent chain and therefore requires `autoloadPaths()`.
+
+### Relationship with the Joomla 6 plugin set
+
+Converting legacy handler signatures is the job of the [Joomla 6 plugin set](joomla6.md) (`JoomlaSetList::JOOMLA_6_PLUGINS`): `LegacyHandlerSignatureRector` gives handlers an event parameter, `EventArgumentsToTypedEventRector` rewrites argument access, and `HandlerReturnToEventResultRector` moves return values into the event result. Run that set together with this rule: Rector re-runs all rules on a changed file until nothing changes any more, so this rule picks the plugin up as soon as its handlers have been converted. Handlers those rules cannot convert (unknown events, reassigned reference parameters, …) keep the class on the legacy layer until they are converted by hand.
 
 ### Before / After
 
 ```php
 // Before
+use Joomla\CMS\Event\Content\ContentPrepareEvent;
 use Joomla\CMS\Plugin\CMSPlugin;
 
 class PlgContentExample extends CMSPlugin
 {
-    public function __construct(&$subject, array $config = [])
-    {
-        parent::__construct($subject, $config);
-    }
-
-    public function onContentPrepare(): void {}
-    public function onUserLogin(): bool { return true; }
+    public function onContentPrepare(ContentPrepareEvent $event): void {}
+    public function onAfterInitialise(): void {}
+    public function helper(): string { return ''; }
 }
 ```
 
 ```php
 // After
+use Joomla\CMS\Event\Content\ContentPrepareEvent;
 use Joomla\CMS\Plugin\CMSPlugin;
 
 class PlgContentExample extends CMSPlugin implements \Joomla\Event\SubscriberInterface
 {
-    public function __construct(&$subject, array $config = [])
-    {
-        parent::__construct($subject, $config);
-    }
-
-    public function onContentPrepare(): void {}
-    public function onUserLogin(): bool { return true; }
+    public function onContentPrepare(ContentPrepareEvent $event): void {}
+    public function onAfterInitialise(): void {}
+    public function helper(): string { return ''; }
 
     public static function getSubscribedEvents(): array
     {
-        return ['onContentPrepare' => 'onContentPrepare', 'onUserLogin' => 'onUserLogin'];
+        return ['onContentPrepare' => 'onContentPrepare', 'onAfterInitialise' => 'onAfterInitialise'];
     }
 }
 ```
@@ -597,13 +601,14 @@ class PlgContentExample extends CMSPlugin implements \Joomla\Event\SubscriberInt
 
 - Classes that already implement `Joomla\Event\SubscriberInterface` (directly or via inheritance) are skipped.
 - Classes that do not extend `CMSPlugin` (directly or indirectly) are skipped.
-- PHP magic methods (`__construct`, `__destruct`, …) and static methods are not included in `getSubscribedEvents()`.
+- Classes with at least one handler — declared, inherited or from a trait — that still has the legacy signature: several or untyped parameters, a nullable event parameter, or no parameter but a return value. Such a plugin keeps working through the legacy layer until Joomla 7.0; convert its handlers with the Joomla 6 plugin set first.
+- Classes with an intermediate base class or a trait that PHPStan cannot reflect.
+- Public methods that do not start with `on` are not included in `getSubscribedEvents()`.
 
 ### Manual follow-up
 
-The generated `getSubscribedEvents()` uses each method name as both the event key and the handler. Review the generated entries:
-- Rename keys to the actual Joomla event names if the method names differ (e.g. `onContentAfterSave` → `ContentAfterSave` in some Joomla 5 event dispatcher configurations).
-- Remove entries for helper methods that are public but not event handlers.
+- Plugins skipped because of legacy handlers: run the Joomla 6 plugin set, or convert the remaining handlers by hand, and run this rule again.
+- A handler with an event parameter that also returns a value already lost that value before the conversion; `HandlerReturnToEventResultRector` moves it into the event result.
 
 ### Configuration
 
